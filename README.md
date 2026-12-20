@@ -1,8 +1,8 @@
-# 🎨 JAMM Pad — Joint Art & Modeling Machine
+# JAMM Pad — Joint Art & Modeling Machine
 
 A retro paint studio in **one single HTML file**. No install, no account, no internet required. Draw with a **mouse, touch screen, or game controller** — and let the built-in **AI Painter** create art for you, completely offline.
 
-## ⬇️ Get it (pick any — free, no signup)
+## Get it (pick any — free, no signup)
 
 | How | Where |
 |---|---|
@@ -13,7 +13,7 @@ A retro paint studio in **one single HTML file**. No install, no account, no int
 
 > **If the downloaded file opens in a text editor:** right-click it → **Open with** → Chrome / Edge / Firefox / Safari.
 
-## ✨ AI Painter — type an idea, get art (100% offline)
+## AI Painter — type an idea, get art (100% offline)
 
 Open the panel (or press the **AI Paint** button), type something like:
 
@@ -33,7 +33,7 @@ Open the panel (or press the **AI Paint** button), type something like:
 - Every image is unique and seeded — no internet, no APIs, no accounts, and your prompts never leave your device.
 - Results land on their own layer, so paint over, erase, or remix freely.
 
-## 📦 Import & export art
+## Import & export art
 
 - **Export .jam** — saves your whole artwork (all frames, all layers, names, opacity, fps) as one portable file. Share it, back it up. v1.1 `.jam` files still open.
 - **Import** — open a `.jam` to continue where you left off, or import **any image (PNG/JPG)** as a new layer to paint over.
@@ -43,10 +43,14 @@ Open the panel (or press the **AI Paint** button), type something like:
 - **Autosave** — your work is written to the browser (IndexedDB) a few seconds after each change. A **Restore autosave** button appears in the Projects panel next time you open the app.
 - Quick-save projects also live in your browser via the Projects panel.
 
-## 🖌 Features
+## Features
 
 - **Animation** — frames with their own layers, duplicate / blank / delete, onion skin of the previous frame, play/stop at 1–24 fps, GIF + sprite-sheet export. `,` and `.` step frames.
-- **Layers** with opacity, visibility and reordering.
+- **Layers** with opacity, visibility, reordering, **16 blend modes** and **layer masks** (hide without erasing).
+- **Selections** — rectangle, **Lasso** and **Magic wand**; move, cut, copy, paste.
+- **Adjust** — brightness, contrast, saturation, hue with live preview. Blur and Adjust also work in Safari.
+- **Canvas sizes** from 1280x800 up to 2560x1600 and 2048x2048.
+- **Phone and stylus** — Pen only mode (fingers pan, pen draws), Steady stroke smoothing, two-finger tap to undo, three-finger tap to redo.
 - **Tools**: pen, eraser, line, rect, ellipse, polygon, flood fill (with a **tolerance** slider), gradient fill, color picker, spray, select / move / copy / paste, and a **Text** tool (Sans / Serif / Mono, bold).
 - **Pixel-art mode** — toggle **Pixel grid**: a grid overlay plus snapping for every tool, with clean whole-cell shapes and lines (2–32 px cells).
 - **Pen pressure** — stylus pressure drives brush size (PointerEvent pressure; toggle in Tool options).
@@ -59,14 +63,14 @@ Open the panel (or press the **AI Paint** button), type something like:
 
 Press **Controls** in the app (or `H`) for every shortcut.
 
-## 📴 How offline works
+## How offline works
 
 Everything lives in one self-contained HTML file — zero external requests, ever.
 
 - **Downloaded copy:** works from your disk forever. AI Painter included.
 - **Online version:** a service worker caches the app on first visit, so it loads and works with no connection, and your browser will offer to **install it like an app** (icon, own window).
 
-## 🔒 Privacy
+## Privacy
 
 No analytics, no tracking, no network calls. Art and prompts stay on your device.
 
