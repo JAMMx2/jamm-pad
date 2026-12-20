@@ -95,6 +95,20 @@ select{font:inherit;height:22px;background:#ecefd6;border:2px solid;border-color
  input[type=range]{width:70px}
 }
 button:focus-visible,input:focus-visible{outline:2px dashed #3e4a1d;outline-offset:1px}
+/* 1.3: notches and home bars, fingers, pens */
+#app{padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+#stage,#board{-webkit-touch-callout:none;-webkit-user-select:none}
+.layer .tag{font-size:8px;border:1px solid currentColor;padding:0 2px;margin-left:4px;vertical-align:1px}
+@media (pointer:coarse){
+ button{height:34px;min-width:34px}
+ .mini{height:32px;min-width:32px;padding:0 8px;font-size:11px}
+ #tools button{height:36px;font-size:11px}
+ .sw{width:28px;height:28px}
+ input[type=range]{height:32px}
+ select,input[type=text]{height:32px}
+ .layer{padding:5px}.layer .vis{width:26px;height:26px}
+ .frm{width:52px;height:36px}
+}
 @media (prefers-reduced-motion:reduce){.pill{transition:none}}
 </style></head><body>
 <div id="app">
@@ -128,6 +142,9 @@ button:focus-visible,input:focus-visible{outline:2px dashed #3e4a1d;outline-offs
 <div id="layerList"></div>
 <div class="row"><button id="dnLayer" class="mini">&#9660;</button><button id="upLayer" class="mini">&#9650;</button><button id="dupLayer" class="mini">Dup</button><button id="delLayer" class="mini">Del</button></div>
 <div class="row"><span class="lab">Opacity</span><input type="range" id="layerOpacity" min="0" max="100" value="100" aria-label="Layer opacity"></div>
+<div class="row"><span class="lab">Blend</span><select id="layerBlend" aria-label="Layer blend mode" style="flex:1"><option value="source-over">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="darken">Darken</option><option value="lighten">Lighten</option><option value="color-dodge">Color Dodge</option><option value="color-burn">Color Burn</option><option value="hard-light">Hard Light</option><option value="soft-light">Soft Light</option><option value="difference">Difference</option><option value="exclusion">Exclusion</option><option value="hue">Hue</option><option value="saturation">Saturation</option><option value="color">Color</option><option value="luminosity">Luminosity</option></select></div>
+<div class="row"><span class="lab">Mask</span><button id="maskAdd" class="mini" title="Give this layer a mask">Add</button><button id="maskEdit" class="mini act" title="Paint on the mask instead of the layer">Edit</button><button id="maskClear" class="mini" title="Show the whole layer again">Clear</button><button id="maskDel" class="mini" title="Remove the mask">Del</button></div>
+<div class="hintline">A mask hides parts of a layer without erasing them. With <b>Edit</b> on, the Eraser hides and every other brush reveals; hidden parts show red.</div>
 </div>
 <div class="sec"><h3>Animation <button id="addFrame" class="mini" title="Duplicate this frame as a new frame">+</button></h3>
 <div id="frameStrip"></div>
@@ -146,7 +163,9 @@ button:focus-visible,input:focus-visible{outline:2px dashed #3e4a1d;outline-offs
 <div class="row"><span class="lab">Fill tol.</span><input type="range" id="tol" min="0" max="160" value="32" aria-label="Flood fill tolerance"><span class="num" id="tolN">32</span></div>
 <div class="row"><button id="pressure" class="mini act on" title="Pen / stylus pressure changes brush size">Pressure</button><button id="pxMode" class="mini act" title="Pixel-art mode: grid overlay and snapping">Pixel grid</button><input type="range" id="pxSize" min="2" max="32" value="8" style="width:56px" aria-label="Pixel grid size"><span class="num" id="pxSizeN">8</span></div>
 <div class="row"><span class="lab">Font</span><select id="font" aria-label="Text font"><option>Sans</option><option>Serif</option><option>Mono</option></select><button id="bold" class="mini act">Bold</button></div>
-<div class="hintline">Pixel grid snaps every tool to whole cells. Text tool: click to place, size follows the Size slider.</div>
+<div class="row"><span class="lab">Wand tol.</span><input type="range" id="wandTol" min="0" max="160" value="32" aria-label="Magic wand tolerance"><span class="num" id="wandTolN">32</span></div>
+<div class="row"><span class="lab">Steady</span><input type="range" id="steady" min="0" max="90" value="0" aria-label="Stroke smoothing"><span class="num" id="steadyN">0</span><button id="penOnly" class="mini act" title="Only a stylus draws; fingers pan and zoom">Pen only</button></div>
+<div class="hintline">Pixel grid snaps every tool to whole cells. Text tool: click to place, size follows the Size slider. Lasso: draw a loop. Wand: tap a color. Drag inside a selection to move it, Delete to cut. Steady smooths shaky lines.</div>
 </div>
 <div class="sec"><h3>View</h3>
 <div class="row"><button id="zoomOut" class="mini">&#8722;</button><button id="zoomFit" class="mini">Fit</button><button id="zoom100" class="mini">100%</button><button id="zoomIn" class="mini">+</button></div>
@@ -171,11 +190,20 @@ button:focus-visible,input:focus-visible{outline:2px dashed #3e4a1d;outline-offs
 <div class="row"><button id="fxLight" class="mini">Lighter</button><button id="fxDark" class="mini">Darker</button></div>
 <div class="hintline">Applies to the active layer. GFill tool sweeps Left color to Right color. Ctrl+C / Ctrl+V copy and paste a selection.</div>
 </div>
+<div class="sec"><h3>Adjust</h3>
+<div class="row"><span class="lab" style="width:52px">Bright</span><input type="range" id="adjBright" min="0" max="200" value="100" aria-label="Brightness"><span class="num" id="adjBrightN">100</span></div>
+<div class="row"><span class="lab" style="width:52px">Contrast</span><input type="range" id="adjContrast" min="0" max="200" value="100" aria-label="Contrast"><span class="num" id="adjContrastN">100</span></div>
+<div class="row"><span class="lab" style="width:52px">Satur.</span><input type="range" id="adjSat" min="0" max="200" value="100" aria-label="Saturation"><span class="num" id="adjSatN">100</span></div>
+<div class="row"><span class="lab" style="width:52px">Hue</span><input type="range" id="adjHue" min="-180" max="180" value="0" aria-label="Hue"><span class="num" id="adjHueN">0</span></div>
+<div class="row"><button id="adjApply" class="mini" style="font-weight:700">Apply to layer</button><button id="adjReset" class="mini">Reset</button></div>
+<div class="hintline">Previews on the active layer while you drag. <b>Apply</b> makes it stick (undoable).</div>
+</div>
 <div class="sec"><h3>Projects</h3>
 <div class="row"><input type="text" id="projName" placeholder="Artwork name" aria-label="Artwork name"><button id="saveProj" class="mini">Save</button></div>
 <div id="projList" style="margin-top:6px"></div>
 <div class="row"><button id="expArt" class="mini" title="Save this artwork as a portable .jam file (all layers kept)">Export .jam</button><button id="impArt" class="mini" title="Open a .jam artwork, or add any image as a new layer">Import</button></div>
 <div class="row"><span class="lab">PNG</span><select id="pngScale" aria-label="PNG export scale"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select><button id="pngAlpha" class="mini act" title="Export without the white paper">Transparent</button></div>
+<div class="row"><span class="lab" style="width:38px">Canvas</span><button class="mini szp" data-w="1280" data-h="800" title="1280 × 800">SD</button><button class="mini szp" data-w="1600" data-h="1000" title="1600 × 1000">1600</button><button class="mini szp" data-w="1920" data-h="1200" title="1920 × 1200">HD</button><button class="mini szp" data-w="2560" data-h="1600" title="2560 × 1600">2K</button><button class="mini szp" data-w="2048" data-h="2048" title="2048 × 2048 square">Sq</button></div>
 <div class="row"><button id="newDoc" class="mini">New</button><button id="clearAll" class="mini">Clear layer</button><button id="restoreAuto" class="mini" style="display:none" title="Bring back the last autosaved session">Restore autosave</button></div>
 <div class="hintline">Work autosaves to this browser every few seconds.</div>
 </div>
@@ -188,7 +216,7 @@ button:focus-visible,input:focus-visible{outline:2px dashed #3e4a1d;outline-offs
 <div id="overlay"><div class="ov-card">
 <div class="ov-title">JAMM Pad — Controls</div>
 <div class="ov-body">
-<div class="ov-sub">Joint Art &amp; Modeling Machine <span id="verTag2"></span>. Draw with a game controller, mouse + keyboard, or touch. New in 1.2: <b>animation frames + GIF export</b>, <b>palette editor</b> (.gpl / .hex), <b>Text tool</b>, <b>pixel grid</b>, <b>pen pressure</b>, <b>fill tolerance</b>, <b>2x / 4x PNG</b> and <b>autosave</b>.</div>
+<div class="ov-sub">Joint Art &amp; Modeling Machine <span id="verTag2"></span>. Draw with a game controller, mouse + keyboard, or touch. New in 1.3: <b>layer blend modes</b>, <b>layer masks</b>, <b>Lasso</b> and <b>Magic wand</b> selections, <b>Adjust</b> (brightness, contrast, saturation, hue), <b>bigger canvases</b>, <b>Pen only</b> mode, <b>Steady</b> smoothing and <b>two-finger tap to undo</b>.</div>
 <div class="ov-cols">
 <div><h4>Game controller</h4><ul>
 <li><b>Left stick</b> move cursor</li>
@@ -208,7 +236,7 @@ button:focus-visible,input:focus-visible{outline:2px dashed #3e4a1d;outline-offs
 <li><b>Drag</b> draw</li>
 <li><b>Ctrl+Z / Ctrl+Y</b> undo / redo (Ctrl+Shift+Z too)</li>
 <li><b>[ and ]</b> brush size, <b>X</b> swap colors</li>
-<li><b>P E L R O Y F G I A M T</b> pick a tool</li>
+<li><b>P E L R O Y F G I A M T</b> pick a tool, <b>Q</b> lasso, <b>W</b> wand</li>
 <li><b>Scroll</b> zoom, <b>Space-drag</b> pan</li>
 <li><b>Enter</b> finish polygon / commit selection</li>
 <li><b>, and .</b> previous / next frame</li>
@@ -217,6 +245,8 @@ button:focus-visible,input:focus-visible{outline:2px dashed #3e4a1d;outline-offs
 <div><h4>Touch</h4><ul>
 <li><b>One finger</b> draw</li>
 <li><b>Two fingers</b> pan + pinch zoom</li>
+<li><b>Two-finger tap</b> undo, <b>three-finger tap</b> redo</li>
+<li><b>Pen only</b>: with a stylus, fingers pan instead of drawing</li>
 <li><b>Finish shape</b> button for polygons</li>
 <li>Open the <b>Panel</b> for layers, fill, projects</li>
 </ul></div>
@@ -234,12 +264,12 @@ button:focus-visible,input:focus-visible{outline:2px dashed #3e4a1d;outline-offs
 (function(){
 "use strict";
 var $=function(s){return document.querySelector(s);};
-var APP_VERSION="1.2.0";
+var APP_VERSION="1.3.0";
 var board=$("#board"), stage=$("#stage"), bctx=board.getContext("2d");
 
 /* ---------- document / layers / animation frames ---------- */
 var DOC_W=1280, DOC_H=800;
-var layers=[];           // current frame's layers: {canvas,ctx,name,visible,opacity}
+var layers=[];           // current frame's layers: {canvas,ctx,name,visible,opacity,blend,mask,mctx}
 var active=0;
 var anim={frames:[],cur:0,fps:8,onion:true,playing:false,timer:null,playFrames:null,playIdx:0}; // frames: [{layers,active}]
 var preview=document.createElement("canvas");           // live shape preview
@@ -247,15 +277,125 @@ var pctx=preview.getContext("2d");
 
 function makeLayer(name){
   var c=document.createElement("canvas"); c.width=DOC_W; c.height=DOC_H;
-  return {canvas:c, ctx:c.getContext("2d"), name:name, visible:true, opacity:1};
+  return {canvas:c, ctx:c.getContext("2d"), name:name, visible:true, opacity:1, blend:"source-over", mask:null, mctx:null};
 }
 function curLayer(){ return layers[active]; }
+
+/* ---------- compositing: opacity + blend mode + mask, shared by the view and every export ---------- */
+var BLENDS=["source-over","multiply","screen","overlay","darken","lighten","color-dodge","color-burn","hard-light","soft-light","difference","exclusion","hue","saturation","color","luminosity"];
+var _mskScratch=null;
+/* the pixels a layer shows: its canvas, or canvas x mask when it has a mask */
+function layerSource(L,src){
+  src=src||L.canvas;
+  if(!L.mask) return src;
+  if(!_mskScratch) _mskScratch=document.createElement("canvas");
+  var t=_mskScratch;
+  if(t.width!==src.width||t.height!==src.height){ t.width=src.width; t.height=src.height; }
+  var x=t.getContext("2d");
+  x.globalCompositeOperation="source-over"; x.clearRect(0,0,t.width,t.height); x.drawImage(src,0,0);
+  x.globalCompositeOperation="destination-in"; x.drawImage(L.mask,0,0);
+  x.globalCompositeOperation="source-over";
+  return t;
+}
+function drawLayer(ctx,L,dx,dy,dw,dh,alphaMul,blend,src){
+  ctx.save();
+  ctx.globalAlpha=L.opacity*(alphaMul==null?1:alphaMul);
+  ctx.globalCompositeOperation=blend||L.blend||"source-over";
+  ctx.drawImage(layerSource(L,src),dx,dy,dw,dh);
+  ctx.restore();
+}
+function drawLayers(ctx,ls,dx,dy,dw,dh,alphaMul,blend){
+  for(var i=0;i<ls.length;i++){ if(ls[i].visible) drawLayer(ctx,ls[i],dx,dy,dw,dh,alphaMul,blend); }
+}
+
+/* ---------- layer masks (hide without erasing) ---------- */
+var maskEditing=false;
+function ensureMask(L){
+  if(L.mask) return L.mask;
+  var m=document.createElement("canvas"); m.width=L.canvas.width; m.height=L.canvas.height;
+  var mx=m.getContext("2d"); mx.fillStyle="#fff"; mx.fillRect(0,0,m.width,m.height);
+  L.mask=m; L.mctx=mx; return m;
+}
+function paintToMask(){ return maskEditing && !!curLayer().mask; }
+/* where painting lands right now: the layer, or its mask while mask editing */
+function activeCtx(){ return paintToMask()? curLayer().mctx : curLayer().ctx; }
+function copyMask(from,to){ if(!from.mask) return; ensureMask(to); to.mctx.clearRect(0,0,to.mask.width,to.mask.height); to.mctx.drawImage(from.mask,0,0); }
+function setMaskEditing(on){
+  maskEditing=!!on && !!curLayer() && !!curLayer().mask;
+  var b=$("#maskEdit"); if(b) b.classList.toggle("on",maskEditing);
+  requestRender();
+}
+function addMask(){
+  var L=curLayer(); if(L.mask){ setMaskEditing(true); pill("This layer already has a mask — editing it"); return; }
+  if(!roomFor(1)) return;
+  ensureMask(L); setMaskEditing(true); renderLayerList(); requestRender(); markDirty();
+  pill("Mask added — the <b>Eraser</b> hides, any other brush reveals");
+}
+function toggleMaskEdit(){
+  if(!curLayer().mask){ addMask(); return; }
+  setMaskEditing(!maskEditing);
+  pill(maskEditing?"Painting on the <b>mask</b> — Eraser hides, brushes reveal":"Painting on the <b>layer</b>");
+}
+function clearMask(){
+  var L=curLayer(); if(!L.mask){ pill("This layer has no mask"); return; }
+  pushUndo(true); L.mctx.fillStyle="#fff"; L.mctx.fillRect(0,0,L.mask.width,L.mask.height);
+  recordFrame(); requestRender(); pill("Mask cleared — the whole layer shows again");
+}
+function delMask(){
+  var L=curLayer(); if(!L.mask){ pill("This layer has no mask"); return; }
+  L.mask=null; L.mctx=null;
+  /* drop undo steps that painted this mask, so undo can't bring it back half-way */
+  var li=active; function keep(s){ return !(s.mask && s.layer===li); }
+  undoStack=undoStack.filter(keep); redoStack=redoStack.filter(keep);
+  setMaskEditing(false); renderLayerList(); requestRender(); markDirty(); pill("Mask removed");
+}
+
+/* ---------- memory guard: frames x layers x canvas size can exhaust a phone ---------- */
+var COARSE=!!(window.matchMedia&&window.matchMedia("(pointer:coarse)").matches);
+function canvasBudgetMB(){ return COARSE?360:2000; }
+function canvasCount(f){
+  var n=0, fr=f||anim.frames;
+  fr.forEach(function(fm){ (fm.layers||[]).forEach(function(L){ n+=1+((L.mask||L.hasMask)?1:0); }); n+=1; }); /* +1 per frame: playback copy */
+  return n+2;  /* shape preview + mask scratch */
+}
+function canvasMB(n,w,h){ return n*(w||DOC_W)*(h||DOC_H)*4/1048576; }
+function roomFor(extra,w,h){
+  var mb=canvasMB(canvasCount()+(extra||0),w,h);
+  if(mb<=canvasBudgetMB()) return true;
+  pill("Not enough room on this device: that needs about <b>"+Math.round(mb)+" MB</b> of canvas memory (limit "+canvasBudgetMB()+" MB). Delete some frames or layers, or use a smaller canvas.");
+  return false;
+}
+function scaleTo(src,w,h,smooth){
+  var c=document.createElement("canvas"); c.width=w; c.height=h; var x=c.getContext("2d");
+  x.imageSmoothingEnabled=!!smooth; if(smooth) x.imageSmoothingQuality="high";
+  x.drawImage(src,0,0,src.width,src.height,0,0,w,h); return c;
+}
+/* resize every frame's layers (and masks); art scales to fit */
+function resizeCanvas(w,h){
+  w=Math.max(64,Math.min(4096,w|0)); h=Math.max(64,Math.min(4096,h|0));
+  if(w===DOC_W&&h===DOC_H){ pill("Canvas is already "+w+" × "+h); return false; }
+  commitSelection(); syncFrame();
+  if(!roomFor(0,w,h)) return false;
+  if(!confirm("Resize the canvas to "+w+" × "+h+"? Every frame and layer scales to fit, and undo history is cleared.")) return false;
+  stopAnim(); dropAdjPreview(true);
+  var smooth=!pxOn;
+  anim.frames.forEach(function(f){ f.layers.forEach(function(L){
+    L.canvas=scaleTo(L.canvas,w,h,smooth); L.ctx=L.canvas.getContext("2d");
+    if(L.mask){ L.mask=scaleTo(L.mask,w,h,true); L.mctx=L.mask.getContext("2d"); }
+  }); });
+  DOC_W=w; DOC_H=h; preview.width=w; preview.height=h;
+  undoStack=[]; redoStack=[]; selection=null; poly=[];
+  gpCursor.x=Math.min(gpCursor.x,w); gpCursor.y=Math.min(gpCursor.y,h);
+  renderLayerList(); renderFrameStrip(); fitView(); requestRender(); markDirty();
+  pill("Canvas is now <b>"+w+" × "+h+"</b>");
+  return true;
+}
 
 function newDoc(w,h){
   DOC_W=w||DOC_W; DOC_H=h||DOC_H;
   preview.width=DOC_W; preview.height=DOC_H;
   layers=[ makeLayer("Layer 1") ];
-  active=0; undoStack=[]; redoStack=[]; frames=[]; selection=null; clipboard=null;
+  active=0; undoStack=[]; redoStack=[]; frames=[]; selection=null; clipboard=null; maskEditing=false; adjPrev=null;
   stopAnim(); anim.frames=[{layers:layers,active:0}]; anim.cur=0;
   renderLayerList(); renderFrameStrip(); fitView(); requestRender(); updateFrameN();
 }
@@ -266,7 +406,7 @@ function loadFrame(i){
   anim.cur=i; var f=anim.frames[i];
   layers=f.layers; active=Math.max(0,Math.min(f.active||0,layers.length-1));
   undoStack=[]; redoStack=[]; selection=null; previewActive=false; poly=[];
-  $("#layerOpacity").value=Math.round(curLayer().opacity*100);
+  dropAdjPreview(true);
   renderLayerList(); renderFrameStrip(); requestRender();
 }
 function gotoFrame(i){
@@ -276,7 +416,9 @@ function gotoFrame(i){
 function addFrame(blank){
   commitSelection(); syncFrame();
   var src=anim.frames[anim.cur];
-  var nl=src.layers.map(function(L){ var c=makeLayer(L.name); c.visible=L.visible; c.opacity=L.opacity; if(!blank) c.ctx.drawImage(L.canvas,0,0); return c; });
+  var need=1; src.layers.forEach(function(L){ need+=1+(L.mask&&!blank?1:0); });
+  if(!roomFor(need)) return;
+  var nl=src.layers.map(function(L){ var c=makeLayer(L.name); c.visible=L.visible; c.opacity=L.opacity; c.blend=L.blend; if(!blank){ c.ctx.drawImage(L.canvas,0,0); copyMask(L,c); } return c; });
   anim.frames.splice(anim.cur+1,0,{layers:nl,active:src.active});
   loadFrame(anim.cur+1); markDirty();
   pill("Frame "+(anim.cur+1)+" of "+anim.frames.length);
@@ -289,8 +431,8 @@ function delFrame(){
 function flattenLayers(ls,transparent){
   var c=document.createElement("canvas"); c.width=DOC_W; c.height=DOC_H; var x=c.getContext("2d");
   if(!transparent){ x.fillStyle="#fff"; x.fillRect(0,0,DOC_W,DOC_H); }
-  for(var i=0;i<ls.length;i++){ if(!ls[i].visible) continue; x.globalAlpha=ls[i].opacity; x.drawImage(ls[i].canvas,0,0); }
-  x.globalAlpha=1; return c;
+  drawLayers(x,ls,0,0,DOC_W,DOC_H);
+  return c;
 }
 function renderFrameStrip(){
   var w=$("#frameStrip"); if(!w) return; w.innerHTML="";
@@ -299,7 +441,7 @@ function renderFrameStrip(){
     var t=document.createElement("canvas"); t.width=44; t.height=30; var tc=t.getContext("2d");
     tc.fillStyle="#fff"; tc.fillRect(0,0,44,30);
     var ls=i===anim.cur?layers:f.layers;
-    for(var k=0;k<ls.length;k++){ if(!ls[k].visible) continue; tc.globalAlpha=ls[k].opacity; tc.drawImage(ls[k].canvas,0,0,44,30); }
+    drawLayers(tc,ls,0,0,44,30);
     d.style.backgroundImage="url("+t.toDataURL()+")";
     var n=document.createElement("span"); n.textContent=i+1; d.appendChild(n);
     d.onclick=function(){ gotoFrame(i); };
@@ -372,17 +514,18 @@ function render(){
   }
   // onion skin: previous frame, faint
   if(anim.onion && anim.cur>0){
-    var pf=anim.frames[anim.cur-1].layers;
-    for(var o=0;o<pf.length;o++){ if(!pf[o].visible) continue; bctx.globalAlpha=0.28*pf[o].opacity; bctx.drawImage(pf[o].canvas,0,0); }
-    bctx.globalAlpha=1;
+    drawLayers(bctx,anim.frames[anim.cur-1].layers,0,0,DOC_W,DOC_H,0.28,"source-over");
   }
-  // layers bottom->top
+  // layers bottom->top (opacity, blend mode, mask; the Adjust preview stands in for its layer)
   for(var i=0;i<layers.length;i++){
     var L=layers[i]; if(!L.visible) continue;
-    bctx.globalAlpha=L.opacity;
-    bctx.drawImage(L.canvas,0,0);
+    drawLayer(bctx,L,0,0,DOC_W,DOC_H,null,null,(adjPrev&&adjPrev.layer===L)?adjPrev.canvas:null);
     if(i===active && previewActive){ bctx.drawImage(preview,0,0); }
-    bctx.globalAlpha=1;
+  }
+  // mask editing: show what the mask hides in red
+  if(maskEditing && curLayer().mask){
+    var rt=maskTint(curLayer().mask);
+    bctx.save(); bctx.globalAlpha=0.38; bctx.drawImage(rt,0,0); bctx.restore();
   }
   // pixel grid overlay
   if(pxOn && view.scale*pxSize>=5){
@@ -391,14 +534,25 @@ function render(){
     for(var gy=0;gy<=DOC_H;gy+=pxSize){ bctx.moveTo(0,gy); bctx.lineTo(DOC_W,gy); }
     bctx.stroke(); bctx.restore();
   }
-  // selection marquee
+  // selection marquee (lasso / wand selections also show their shape)
   if(selection){
     bctx.save();
+    if(selection.mask && !selection.float){
+      if(!selection._tint) selection._tint=tintOf(selection.mask,"#3b82f6");
+      bctx.globalAlpha=0.3; bctx.drawImage(selection._tint,selection.x,selection.y); bctx.globalAlpha=1;
+    }
     bctx.lineWidth=1/view.scale; bctx.strokeStyle="#000";
     bctx.setLineDash([4/view.scale,3/view.scale]);
     bctx.strokeRect(selection.x,selection.y,selection.w,selection.h);
     if(selection.float){ bctx.drawImage(selection.float,selection.x,selection.y); }
     bctx.restore();
+  }
+  // lasso in progress
+  if(lassoActive && lassoPath.length>1){
+    bctx.save(); bctx.strokeStyle="#1d4ed8"; bctx.lineWidth=1.5/view.scale; bctx.setLineDash([5/view.scale,3/view.scale]);
+    bctx.beginPath(); bctx.moveTo(lassoPath[0].x,lassoPath[0].y);
+    for(var q=1;q<lassoPath.length;q++) bctx.lineTo(lassoPath[q].x,lassoPath[q].y);
+    bctx.stroke(); bctx.restore();
   }
   // polygon in-progress
   if(poly.length){
@@ -420,14 +574,31 @@ function render(){
   bctx.restore();
 }
 
+/* a solid colour wherever src is opaque (selection shapes) */
+function tintOf(src,col){
+  var t=document.createElement("canvas"); t.width=src.width; t.height=src.height; var x=t.getContext("2d");
+  x.fillStyle=col; x.fillRect(0,0,t.width,t.height); x.globalCompositeOperation="destination-in"; x.drawImage(src,0,0); return t;
+}
+/* red wherever a mask hides the layer (the "quick mask" view while editing a mask) */
+var _maskTint=null;
+function maskTint(m){
+  if(!_maskTint) _maskTint=document.createElement("canvas");
+  var t=_maskTint; if(t.width!==m.width||t.height!==m.height){ t.width=m.width; t.height=m.height; }
+  var x=t.getContext("2d"); x.globalCompositeOperation="source-over"; x.clearRect(0,0,t.width,t.height);
+  x.fillStyle="#e11d48"; x.fillRect(0,0,t.width,t.height);
+  x.globalCompositeOperation="destination-out"; x.drawImage(m,0,0); x.globalCompositeOperation="source-over";
+  return t;
+}
+
 /* ---------- tools & brush state ---------- */
-var TOOLS=["Pen","Eraser","Line","Rect","Ellipse","Polygon","Fill","GFill","Pick","Spray","Select","Text"];
-var TOOL_KEYS={p:"Pen",e:"Eraser",l:"Line",r:"Rect",o:"Ellipse",y:"Polygon",f:"Fill",g:"GFill",i:"Pick",a:"Spray",m:"Select",t:"Text"};
+var TOOLS=["Pen","Eraser","Line","Rect","Ellipse","Polygon","Fill","GFill","Pick","Spray","Select","Lasso","Wand","Text"];
+var TOOL_KEYS={p:"Pen",e:"Eraser",l:"Line",r:"Rect",o:"Ellipse",y:"Polygon",f:"Fill",g:"GFill",i:"Pick",a:"Spray",m:"Select",q:"Lasso",w:"Wand",t:"Text"};
 var STYLES=["Round","Flat","Marker","Pixel"];
 var tool="Pen", style="Round";
 var sizeV=8, flowV=1, segV=1, mirror=false, glow=false, sketch=false, rainbow=false;
 var color1="#000000", color2="#ffffff";
 var rainbowHue=0;
+var wandTol=32, steadyV=0;
 var fillTol=32;                       // flood fill tolerance (0-160 per channel)
 var pressureOn=true, pMul=1;          // pen pressure multiplier for the current stroke
 var pxOn=false, pxSize=8;             // pixel-art mode: grid overlay + snapping
@@ -513,31 +684,44 @@ function nextColor(){
 }
 
 /* ---------- undo / redo (active-layer pixel snapshots) ---------- */
-var undoStack=[], redoStack=[], UNDO_MAX=50;
-function snapshot(){
+var undoStack=[], redoStack=[], UNDO_MAX=50, _redoKept=null;
+/* each step is a full copy of one layer (or mask), so keep fewer steps on big canvases and small devices */
+function undoMax(){
+  var per=DOC_W*DOC_H*4, budget=(COARSE?96:320)*1048576;
+  if(navigator.deviceMemory) budget=Math.min(budget,navigator.deviceMemory*40*1048576);
+  return Math.max(4,Math.min(UNDO_MAX,Math.floor(budget/per)));
+}
+function snapshot(toMask){
   try{
-    return {layer:active, data:curLayer().ctx.getImageData(0,0,DOC_W,DOC_H)};
+    var L=curLayer(), m=!!(toMask&&L.mask);
+    return {layer:active, mask:m, data:(m?L.mctx:L.ctx).getImageData(0,0,DOC_W,DOC_H)};
   }catch(e){ return null; }
 }
-function pushUndo(){
-  var s=snapshot(); if(!s) return;
-  undoStack.push(s); if(undoStack.length>UNDO_MAX) undoStack.shift();
-  redoStack.length=0; markDirty();
+/* call BEFORE changing pixels; pass true when the change paints the mask */
+function pushUndo(toMask){
+  dropAdjPreview();
+  var s=snapshot(toMask); if(!s) return;
+  undoStack.push(s); while(undoStack.length>undoMax()) undoStack.shift();
+  _redoKept=redoStack; redoStack=[]; markDirty();
 }
+function undoCtx(L,s){ if(s.mask){ ensureMask(L); return L.mctx; } return L.ctx; }
 function undo(){
   if(!undoStack.length){ pill("Nothing to undo"); return; }
+  dropAdjPreview(true);
   var s=undoStack.pop(), li=Math.min(s.layer,layers.length-1);
-  var L=layers[li];
-  redoStack.push({layer:li, data:L.ctx.getImageData(0,0,DOC_W,DOC_H)});
-  L.ctx.putImageData(s.data,0,0);
+  var L=layers[li], c=undoCtx(L,s);
+  redoStack.push({layer:li, mask:s.mask, data:c.getImageData(0,0,DOC_W,DOC_H)});
+  while(redoStack.length>undoMax()) redoStack.shift();
+  c.putImageData(s.data,0,0);
   active=li; renderLayerList(); requestRender(); markDirty();
 }
 function redo(){
   if(!redoStack.length){ pill("Nothing to redo"); return; }
+  dropAdjPreview(true);
   var s=redoStack.pop(), li=Math.min(s.layer,layers.length-1);
-  var L=layers[li];
-  undoStack.push({layer:li, data:L.ctx.getImageData(0,0,DOC_W,DOC_H)});
-  L.ctx.putImageData(s.data,0,0);
+  var L=layers[li], c=undoCtx(L,s);
+  undoStack.push({layer:li, mask:s.mask, data:c.getImageData(0,0,DOC_W,DOC_H)});
+  c.putImageData(s.data,0,0);
   active=li; renderLayerList(); requestRender(); markDirty();
 }
 
@@ -668,53 +852,65 @@ var spaceDown=false, panning=false, panStart=null;
 var poly=[], polyHover=null;
 var selection=null, clipboard=null, selDragging=false, selOff=null;
 
+var selSizing=false, lassoActive=false, lassoPath=[], strokeMark=null;
+function isSelTool(){ return tool==="Select"||tool==="Lasso"||tool==="Wand"; }
+function inSel(doc){ return selection && doc.x>=selection.x && doc.x<=selection.x+selection.w && doc.y>=selection.y && doc.y<=selection.y+selection.h; }
+/* take back the undo step beginStroke saved, for tools that change no pixels */
+function unpushUndo(){ undoStack.pop(); redoStack=_redoKept||[]; _redoKept=null; if(strokeMark) strokeMark.pushed=false; }
 function beginStroke(doc, rightBtn){
-  pushUndo();
+  pushUndo(paintToMask());
+  strokeMark={t:performance.now(), pushed:true, n:undoStack.length, poly:false, sel:false};
   drawing=true; lastDoc=doc; startDoc=doc;
-  var useCol = rightBtn? color2: strokeColor();
+  var useCol = rightBtn? color2: strokeColor(), ctx=activeCtx();
   if(tool==="Pen"||tool==="Eraser"){
-    symPoints(doc).forEach(function(p){ stampDot(curLayer().ctx,p,useCol); });
+    symPoints(doc).forEach(function(p){ stampDot(ctx,p,useCol); });
   } else if(tool==="Spray"){
-    symPoints(doc).forEach(function(p){ sprayAt(curLayer().ctx,p,useCol); });
+    symPoints(doc).forEach(function(p){ sprayAt(ctx,p,useCol); });
   } else if(tool==="Fill"){
-    floodFill(curLayer().ctx, doc.x, doc.y, useCol); endStroke();
+    floodFill(ctx, doc.x, doc.y, useCol); endStroke();
   } else if(tool==="Pick"){
-    pickColor(doc); drawing=false; undoStack.pop();
+    pickColor(doc); drawing=false; unpushUndo();
   } else if(tool==="Text"){
-    drawing=false; undoStack.pop(); placeText(doc, rightBtn);
+    drawing=false; unpushUndo(); placeText(doc, rightBtn);
   } else if(["Line","Rect","Ellipse","GFill"].indexOf(tool)>=0){
     previewActive=true;
   } else if(tool==="Polygon"){
-    drawing=false; undoStack.pop();
+    drawing=false; unpushUndo(); strokeMark.poly=true;
     poly.push(doc); requestRender();
-  } else if(tool==="Select"){
-    if(selection && doc.x>=selection.x && doc.x<=selection.x+selection.w && doc.y>=selection.y && doc.y<=selection.y+selection.h){
+  } else if(isSelTool()){
+    drawing=false; unpushUndo();
+    if(inSel(doc)){
       selDragging=true; selOff={x:doc.x-selection.x, y:doc.y-selection.y};
       if(!selection.float) liftSelection();
+    } else if(tool==="Select"){
+      commitSelection(); selection={x:doc.x,y:doc.y,w:0,h:0,float:null}; selSizing=true; strokeMark.sel=true;
+    } else if(tool==="Lasso"){
+      commitSelection(); lassoActive=true; lassoPath=[doc];
     } else {
-      commitSelection(); selection={x:doc.x,y:doc.y,w:0,h:0,float:null}; selDragging=false; startDoc=doc;
+      commitSelection(); wandSelect(doc);
     }
-    undoStack.pop();
   }
   requestRender();
 }
 function moveStroke(doc, rightBtn){
-  if(tool==="Select"){
-    if(selDragging && selection){ selection.x=doc.x-selOff.x; selection.y=doc.y-selOff.y; requestRender(); }
-    else if(selection && startDoc){
-      selection.x=Math.min(startDoc.x,doc.x); selection.y=Math.min(startDoc.y,doc.y);
-      selection.w=Math.abs(doc.x-startDoc.x); selection.h=Math.abs(doc.y-startDoc.y); requestRender();
-    }
+  if(selDragging && selection){ selection.x=Math.round(doc.x-selOff.x); selection.y=Math.round(doc.y-selOff.y); requestRender(); return; }
+  if(selSizing && selection){
+    selection.x=Math.min(startDoc.x,doc.x); selection.y=Math.min(startDoc.y,doc.y);
+    selection.w=Math.abs(doc.x-startDoc.x); selection.h=Math.abs(doc.y-startDoc.y); requestRender(); return;
+  }
+  if(lassoActive){
+    var lp=lassoPath[lassoPath.length-1];
+    if(Math.hypot(doc.x-lp.x,doc.y-lp.y)>=1.5){ lassoPath.push(doc); requestRender(); }
     return;
   }
   if(!drawing) return;
-  var useCol = rightBtn? color2: strokeColor();
+  var useCol = rightBtn? color2: strokeColor(), ctx=activeCtx();
   if(tool==="Pen"||tool==="Eraser"){
     var A=symPoints(lastDoc), B=symPoints(doc);
-    for(var i=0;i<A.length;i++) drawSeg(curLayer().ctx,A[i],B[i],useCol);
+    for(var i=0;i<A.length;i++) drawSeg(ctx,A[i],B[i],useCol);
     lastDoc=doc;
   } else if(tool==="Spray"){
-    symPoints(doc).forEach(function(p){ sprayAt(curLayer().ctx,p,useCol); }); lastDoc=doc;
+    symPoints(doc).forEach(function(p){ sprayAt(ctx,p,useCol); }); lastDoc=doc;
   } else if(previewActive){
     pctx.clearRect(0,0,DOC_W,DOC_H);
     drawShape(pctx, startDoc, doc, useCol, true);
@@ -722,14 +918,75 @@ function moveStroke(doc, rightBtn){
   requestRender();
 }
 function endStroke(rightBtn){
-  if(tool==="Select"){ selDragging=false; return; }
+  if(lassoActive) finishLasso();
+  if(selSizing && selection){
+    var x0=Math.round(selection.x), y0=Math.round(selection.y);
+    selection.w=Math.round(selection.x+selection.w)-x0; selection.h=Math.round(selection.y+selection.h)-y0; selection.x=x0; selection.y=y0;
+    if(selection.w<1||selection.h<1) selection=null;
+  }
+  selDragging=false; selSizing=false;
   if(previewActive){
-    drawShape(curLayer().ctx, startDoc, lastHover||startDoc, rightBtn?color2:strokeColor(), false);
+    drawShape(activeCtx(), startDoc, lastHover||startDoc, rightBtn?color2:strokeColor(), false);
     pctx.clearRect(0,0,DOC_W,DOC_H); previewActive=false;
   }
   if(drawing){ recordFrame(); }
   drawing=false; lastDoc=null; pMul=1;
   requestRender();
+}
+/* a second finger landed: this was the start of a pinch, not a stroke */
+function cancelStroke(){
+  var young=!!strokeMark && (performance.now()-strokeMark.t<350);
+  if(previewActive){ pctx.clearRect(0,0,DOC_W,DOC_H); previewActive=false; }
+  if(lassoActive){ lassoActive=false; lassoPath=[]; }
+  if(young && strokeMark.poly && poly.length){ poly.pop(); polyHover=null; }
+  if(young && strokeMark.sel){ selection=null; }
+  if(young && strokeMark.pushed && undoStack.length===strokeMark.n){
+    var u=undoStack.pop(), L=layers[Math.min(u.layer,layers.length-1)];
+    undoCtx(L,u).putImageData(u.data,0,0); redoStack=_redoKept||[]; _redoKept=null;
+  } else if(drawing){ recordFrame(); }
+  drawing=false; selDragging=false; selSizing=false; lastDoc=null; pMul=1; strokeMark=null;
+  requestRender();
+}
+/* ---------- lasso + magic wand ---------- */
+function finishLasso(){
+  lassoActive=false;
+  var pts=lassoPath; lassoPath=[];
+  if(pts.length<3){ requestRender(); return; }
+  var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  pts.forEach(function(q){ x0=Math.min(x0,q.x); y0=Math.min(y0,q.y); x1=Math.max(x1,q.x); y1=Math.max(y1,q.y); });
+  x0=Math.max(0,Math.floor(x0)); y0=Math.max(0,Math.floor(y0)); x1=Math.min(DOC_W,Math.ceil(x1)); y1=Math.min(DOC_H,Math.ceil(y1));
+  if(x1-x0<2||y1-y0<2){ requestRender(); return; }
+  var m=document.createElement("canvas"); m.width=x1-x0; m.height=y1-y0; var mx=m.getContext("2d");
+  mx.fillStyle="#000"; mx.beginPath(); mx.moveTo(pts[0].x-x0,pts[0].y-y0);
+  for(var i=1;i<pts.length;i++) mx.lineTo(pts[i].x-x0,pts[i].y-y0);
+  mx.closePath(); mx.fill();
+  selection={x:x0,y:y0,w:m.width,h:m.height,float:null,mask:m};
+  pill("Lasso selection — drag to move, <b>Delete</b> to cut, <b>Enter</b> to finish"); requestRender();
+}
+function wandSelect(doc){
+  var x=Math.floor(doc.x), y=Math.floor(doc.y), W=DOC_W, H=DOC_H;
+  if(x<0||y<0||x>=W||y>=H) return;
+  var d=curLayer().ctx.getImageData(0,0,W,H).data;
+  var s0=(y*W+x)*4, tr=d[s0],tg=d[s0+1],tb=d[s0+2],ta=d[s0+3], tol=wandTol;
+  var seen=new Uint8Array(W*H), stack=new Int32Array(W*H), sp=0, n=0;
+  var x0=x,x1=x,y0=y,y1=y;
+  stack[sp++]=y*W+x; seen[y*W+x]=1;
+  function ok(q){ var i=q*4; return Math.abs(d[i]-tr)<=tol&&Math.abs(d[i+1]-tg)<=tol&&Math.abs(d[i+2]-tb)<=tol&&Math.abs(d[i+3]-ta)<=tol; }
+  while(sp){
+    var q=stack[--sp], qx=q%W, qy=(q-qx)/W; seen[q]=2; n++;
+    if(qx<x0)x0=qx; if(qx>x1)x1=qx; if(qy<y0)y0=qy; if(qy>y1)y1=qy;
+    if(qx+1<W && !seen[q+1] && ok(q+1)){ seen[q+1]=1; stack[sp++]=q+1; }
+    if(qx>0 && !seen[q-1] && ok(q-1)){ seen[q-1]=1; stack[sp++]=q-1; }
+    if(qy+1<H && !seen[q+W] && ok(q+W)){ seen[q+W]=1; stack[sp++]=q+W; }
+    if(qy>0 && !seen[q-W] && ok(q-W)){ seen[q-W]=1; stack[sp++]=q-W; }
+  }
+  var w=x1-x0+1, h=y1-y0+1;
+  var m=document.createElement("canvas"); m.width=w; m.height=h; var mx=m.getContext("2d");
+  var img=mx.createImageData(w,h), o=img.data;
+  for(var yy=0;yy<h;yy++){ var row=(yy+y0)*W+x0; for(var xx=0;xx<w;xx++){ if(seen[row+xx]===2) o[(yy*w+xx)*4+3]=255; } }
+  mx.putImageData(img,0,0);
+  selection={x:x0,y:y0,w:w,h:h,float:null,mask:m};
+  pill("Wand selected <b>"+n.toLocaleString()+"</b> pixels — drag to move, <b>Delete</b> to cut"); requestRender();
 }
 var lastHover=null;
 function drawShape(ctx,a,b,col,isPreview){
@@ -765,8 +1022,8 @@ function pixelShape(ctx,a,b,col){
 }
 function placeText(doc, rightBtn){
   var txt=prompt("Text to place"); if(!txt) return;
-  pushUndo();
-  var ctx=curLayer().ctx, fam=fontFam==="Serif"?"Georgia,'Times New Roman',serif":(fontFam==="Mono"?"'Courier New',Courier,monospace":"Tahoma,Verdana,Arial,sans-serif");
+  pushUndo(paintToMask());
+  var ctx=activeCtx(), fam=fontFam==="Serif"?"Georgia,'Times New Roman',serif":(fontFam==="Mono"?"'Courier New',Courier,monospace":"Tahoma,Verdana,Arial,sans-serif");
   ctx.save(); ctx.globalAlpha=flowV;
   ctx.font=(fontBold?"bold ":"")+Math.max(6,sizeV*4)+"px "+fam;
   ctx.textAlign="center"; ctx.textBaseline="middle";
@@ -777,8 +1034,8 @@ function placeText(doc, rightBtn){
 }
 function finishPoly(){
   if(poly.length>1){
-    pushUndo();
-    var ctx=curLayer().ctx; ctx.save(); ctx.globalAlpha=flowV; applyBrush(ctx);
+    pushUndo(paintToMask());
+    var ctx=activeCtx(); ctx.save(); ctx.globalAlpha=flowV; applyBrush(ctx);
     if(glow){ ctx.shadowBlur=sizeV*1.2; ctx.shadowColor=color1; }
     ctx.lineWidth=sizeV; ctx.strokeStyle=color1;
     ctx.beginPath(); ctx.moveTo(poly[0].x,poly[0].y);
@@ -793,39 +1050,51 @@ function pickColor(doc){
   // sample composite
   var tmp=document.createElement("canvas"); tmp.width=1; tmp.height=1; var tc=tmp.getContext("2d");
   tc.fillStyle="#fff"; tc.fillRect(0,0,1,1);
-  for(var i=0;i<layers.length;i++){ if(!layers[i].visible) continue; tc.globalAlpha=layers[i].opacity; tc.drawImage(layers[i].canvas,-x,-y); }
+  drawLayers(tc,layers,-x,-y,DOC_W,DOC_H);
   var d=tc.getImageData(0,0,1,1).data;
   var hex="#"+[d[0],d[1],d[2]].map(function(v){return ("0"+v.toString(16)).slice(-2);}).join("");
   setColor1(hex); pill("Picked "+hex);
 }
 
 /* ---------- selection helpers ---------- */
+function selPunch(){
+  var c=curLayer().ctx, x=Math.round(selection.x), y=Math.round(selection.y);
+  if(selection.mask){ c.save(); c.globalCompositeOperation="destination-out"; c.drawImage(selection.mask,x,y); c.restore(); }
+  else c.clearRect(x,y,Math.round(selection.w),Math.round(selection.h));
+}
+function selCut(){
+  var w=Math.max(1,Math.round(selection.w)), h=Math.max(1,Math.round(selection.h));
+  var fc=document.createElement("canvas"); fc.width=w; fc.height=h; var fx=fc.getContext("2d");
+  fx.drawImage(curLayer().canvas, Math.round(selection.x), Math.round(selection.y), w, h, 0,0, w, h);
+  if(selection.mask){ fx.globalCompositeOperation="destination-in"; fx.drawImage(selection.mask,0,0); }
+  return fc;
+}
 function liftSelection(){
   if(!selection||selection.w<1||selection.h<1) return;
-  var fc=document.createElement("canvas"); fc.width=Math.round(selection.w); fc.height=Math.round(selection.h);
-  fc.getContext("2d").drawImage(curLayer().canvas, selection.x, selection.y, selection.w, selection.h, 0,0, selection.w, selection.h);
+  var fc=selCut();
   pushUndo();
-  curLayer().ctx.clearRect(selection.x,selection.y,selection.w,selection.h);
-  selection.float=fc;
+  selPunch();
+  selection.float=fc; selection._tint=null;
 }
 function commitSelection(){
   if(selection && selection.float){
     pushUndo();
-    curLayer().ctx.drawImage(selection.float, selection.x, selection.y);
+    curLayer().ctx.drawImage(selection.float, Math.round(selection.x), Math.round(selection.y));
+    recordFrame();
   }
-  selection=null; requestRender();
+  selection=null; lassoActive=false; lassoPath=[]; requestRender();
 }
 function deleteSelection(){
   if(!selection) return;
   pushUndo();
-  if(!selection.float) curLayer().ctx.clearRect(selection.x,selection.y,selection.w,selection.h);
+  if(!selection.float) selPunch();
   selection=null; recordFrame(); requestRender();
 }
 function copySelection(){
   if(!selection) return;
-  var fc=document.createElement("canvas"); fc.width=Math.max(1,Math.round(selection.w)); fc.height=Math.max(1,Math.round(selection.h));
-  fc.getContext("2d").drawImage(selection.float||curLayer().canvas, selection.float?0:selection.x, selection.float?0:selection.y, selection.w,selection.h, 0,0,selection.w,selection.h);
-  clipboard=fc; pill("Copied");
+  if(selection.float){ var fc=document.createElement("canvas"); fc.width=selection.float.width; fc.height=selection.float.height; fc.getContext("2d").drawImage(selection.float,0,0); clipboard=fc; }
+  else clipboard=selCut();
+  pill("Copied");
 }
 function pasteClipboard(){
   if(!clipboard){ pill("Clipboard empty"); return; }
@@ -845,12 +1114,72 @@ function fxSepia(){ withLayerImage(function(d){ for(var i=0;i<d.length;i+=4){ va
 function fxInvert(){ withLayerImage(function(d){ for(var i=0;i<d.length;i+=4){ d[i]=255-d[i]; d[i+1]=255-d[i+1]; d[i+2]=255-d[i+2]; } }); }
 function fxLight(){ withLayerImage(function(d){ for(var i=0;i<d.length;i+=4){ d[i]=Math.min(255,d[i]+24); d[i+1]=Math.min(255,d[i+1]+24); d[i+2]=Math.min(255,d[i+2]+24);} }); }
 function fxDark(){ withLayerImage(function(d){ for(var i=0;i<d.length;i+=4){ d[i]=Math.max(0,d[i]-24); d[i+1]=Math.max(0,d[i+1]-24); d[i+2]=Math.max(0,d[i+2]-24);} }); }
-function fxBlur(){
-  pushUndo();
-  var ctx=curLayer().ctx;
-  var tmp=document.createElement("canvas"); tmp.width=DOC_W; tmp.height=DOC_H;
-  var t=tmp.getContext("2d"); t.filter="blur(3px)"; t.drawImage(curLayer().canvas,0,0);
-  ctx.clearRect(0,0,DOC_W,DOC_H); ctx.drawImage(tmp,0,0); recordFrame(); requestRender();
+/* soft blur: three box passes on premultiplied colour — no canvas filter, so it works in Safari too */
+function boxPass(a,t,W,H,r){
+  var x,y,i,sum,win=2*r+1;
+  for(y=0;y<H;y++){ var row=y*W; sum=0;
+    for(i=-r;i<=r;i++) sum+=a[row+Math.min(W-1,Math.max(0,i))];
+    for(x=0;x<W;x++){ t[row+x]=sum/win; sum+=a[row+Math.min(W-1,x+r+1)]-a[row+Math.max(0,x-r)]; } }
+  for(x=0;x<W;x++){ sum=0;
+    for(i=-r;i<=r;i++) sum+=t[Math.min(H-1,Math.max(0,i))*W+x];
+    for(y=0;y<H;y++){ a[y*W+x]=sum/win; sum+=t[Math.min(H-1,y+r+1)*W+x]-t[Math.max(0,y-r)*W+x]; } }
+}
+function blurPixels(d,W,H){
+  var n=W*H, A=new Float32Array(n), C=new Float32Array(n), T=new Float32Array(n), i, c, R=[3,3,2];
+  for(i=0;i<n;i++) A[i]=d[i*4+3];
+  for(c=0;c<3;c++){
+    for(i=0;i<n;i++) C[i]=d[i*4+c]*d[i*4+3]/255;
+    R.forEach(function(r){ boxPass(C,T,W,H,r); });
+    if(c===0){ R.forEach(function(r){ boxPass(A,T,W,H,r); }); }
+    for(i=0;i<n;i++){ var al=A[i]; d[i*4+c]=al>0.5? C[i]*255/al : 0; }
+  }
+  for(i=0;i<n;i++) d[i*4+3]=A[i];
+}
+function fxBlur(){ withLayerImage(function(d,img){ blurPixels(d,img.width,img.height); }); }
+
+/* ---------- Adjust: brightness / contrast / saturation / hue (same maths as CSS filters) ---------- */
+var adjPrev=null, adjDirty=false, adjRaf=false;
+function adjVals(){ return {b:+$("#adjBright").value/100, c:+$("#adjContrast").value/100, s:+$("#adjSat").value/100, h:+$("#adjHue").value}; }
+function adjNeutral(v){ return v.b===1&&v.c===1&&v.s===1&&v.h===0; }
+function adjustPixels(d,v){
+  var lut=new Float32Array(256), i, q;
+  for(i=0;i<256;i++){ q=Math.min(1,i/255*v.b); q=(q-0.5)*v.c+0.5; lut[i]=q<0?0:(q>1?1:q); }
+  var s=v.s, cs=Math.cos(v.h*Math.PI/180), sn=Math.sin(v.h*Math.PI/180);
+  var s0=0.213+0.787*s,s1=0.715-0.715*s,s2=0.072-0.072*s, s3=0.213-0.213*s,s4=0.715+0.285*s,s5=0.072-0.072*s, s6=0.213-0.213*s,s7=0.715-0.715*s,s8=0.072+0.928*s;
+  var h0=0.213+cs*0.787-sn*0.213,h1=0.715-cs*0.715-sn*0.715,h2=0.072-cs*0.072+sn*0.928,
+      h3=0.213-cs*0.213+sn*0.143,h4=0.715+cs*0.285+sn*0.140,h5=0.072-cs*0.072-sn*0.283,
+      h6=0.213-cs*0.213-sn*0.787,h7=0.715-cs*0.715+sn*0.715,h8=0.072+cs*0.928+sn*0.072;
+  var doS=s!==1, doH=v.h!==0, r,g,b,r2,g2,b2;
+  function cl(x){ return x<0?0:(x>1?1:x); }
+  for(i=0;i<d.length;i+=4){
+    if(!d[i+3]) continue;
+    r=lut[d[i]]; g=lut[d[i+1]]; b=lut[d[i+2]];
+    if(doS){ r2=cl(s0*r+s1*g+s2*b); g2=cl(s3*r+s4*g+s5*b); b2=cl(s6*r+s7*g+s8*b); r=r2; g=g2; b=b2; }
+    if(doH){ r2=cl(h0*r+h1*g+h2*b); g2=cl(h3*r+h4*g+h5*b); b2=cl(h6*r+h7*g+h8*b); r=r2; g=g2; b=b2; }
+    d[i]=r*255+0.5; d[i+1]=g*255+0.5; d[i+2]=b*255+0.5;
+  }
+}
+function adjLabels(){ ["adjBright","adjContrast","adjSat","adjHue"].forEach(function(id){ $("#"+id+"N").textContent=$("#"+id).value; }); }
+function dropAdjPreview(){
+  if(adjPrev){ adjPrev=null; requestRender(); }
+  if(adjDirty){ adjDirty=false; $("#adjBright").value=100; $("#adjContrast").value=100; $("#adjSat").value=100; $("#adjHue").value=0; adjLabels(); }
+}
+function adjPreview(){
+  adjRaf=false;
+  var v=adjVals(), L=curLayer();
+  if(adjNeutral(v)){ adjPrev=null; requestRender(); return; }
+  var c=(adjPrev&&adjPrev.layer===L&&adjPrev.canvas.width===DOC_W&&adjPrev.canvas.height===DOC_H)?adjPrev.canvas:document.createElement("canvas");
+  c.width=DOC_W; c.height=DOC_H;
+  var img=L.ctx.getImageData(0,0,DOC_W,DOC_H); adjustPixels(img.data,v); c.getContext("2d").putImageData(img,0,0);
+  adjPrev={layer:L,canvas:c}; requestRender();
+}
+function adjInput(){ adjDirty=true; adjLabels(); if(!adjRaf){ adjRaf=true; requestAnimationFrame(adjPreview); } }
+function adjApply(){
+  var v=adjVals();
+  if(adjNeutral(v)){ pill("Move a slider first"); return; }
+  adjPrev=null;
+  withLayerImage(function(d){ adjustPixels(d,v); });
+  pill("Adjusted the layer");
 }
 function fxPixel(){
   pushUndo();
@@ -883,19 +1212,31 @@ function renderLayerList(){
       var vis=document.createElement("div"); vis.className="vis"; vis.textContent=L.visible?"◉":"◯";
       vis.onclick=function(e){ e.stopPropagation(); L.visible=!L.visible; renderLayerList(); requestRender(); markDirty(); };
       var nm=document.createElement("div"); nm.className="nm"; nm.textContent=L.name;
+      if(L.mask){ var tg=document.createElement("span"); tg.className="tag"; tg.textContent="MASK"; tg.title="This layer has a mask"; nm.appendChild(tg); }
+      if(L.blend&&L.blend!=="source-over"){ var bt=document.createElement("span"); bt.className="tag"; bt.textContent=blendName(L.blend).toUpperCase(); nm.appendChild(bt); }
       nm.ondblclick=function(e){ e.stopPropagation(); var n=prompt("Layer name",L.name); if(n){ L.name=n; renderLayerList(); markDirty(); } };
       var th=document.createElement("div"); th.className="th";
-      try{ var tc=document.createElement("canvas"); tc.width=60; tc.height=44; tc.getContext("2d").drawImage(L.canvas,0,0,60,44); th.style.backgroundImage="url("+tc.toDataURL()+")"; }catch(e){}
+      try{ var tc=document.createElement("canvas"); tc.width=60; tc.height=44; tc.getContext("2d").drawImage(layerSource(L),0,0,60,44); th.style.backgroundImage="url("+tc.toDataURL()+")"; }catch(e){}
       row.appendChild(vis); row.appendChild(nm); row.appendChild(th);
-      row.onclick=function(){ commitSelection(); active=i; $("#layerOpacity").value=Math.round(L.opacity*100); renderLayerList(); requestRender(); };
+      row.onclick=function(){ if(active!==i){ dropAdjPreview(true); } commitSelection(); active=i; renderLayerList(); requestRender(); };
       w.appendChild(row);
     })(i);
   }
+  syncLayerControls();
+}
+function blendName(v){ var o=$("#layerBlend"); if(o) for(var i=0;i<o.options.length;i++){ if(o.options[i].value===v) return o.options[i].text; } return v; }
+/* opacity / blend / mask buttons follow the active layer */
+function syncLayerControls(){
+  var L=curLayer(); if(!L) return;
+  var lo=$("#layerOpacity"); if(lo) lo.value=Math.round(L.opacity*100);
+  var lb=$("#layerBlend"); if(lb) lb.value=L.blend||"source-over";
+  if(maskEditing&&!L.mask) maskEditing=false;
+  var me=$("#maskEdit"); if(me) me.classList.toggle("on",maskEditing);
 }
 /* keep undo entries pointing at the right layer after inserts / deletes / swaps */
 function remapUndo(fn){ undoStack=undoStack.map(function(s){ s.layer=fn(s.layer); return s; }).filter(function(s){ return s.layer>=0; }); redoStack=redoStack.map(function(s){ s.layer=fn(s.layer); return s; }).filter(function(s){ return s.layer>=0; }); }
-function addLayer(){ commitSelection(); layers.splice(active+1,0,makeLayer("Layer "+(layers.length+1))); remapUndo(function(i){ return i>active?i+1:i; }); active++; renderLayerList(); requestRender(); markDirty(); }
-function dupLayer(){ commitSelection(); var L=makeLayer(curLayer().name+" copy"); L.ctx.drawImage(curLayer().canvas,0,0); L.opacity=curLayer().opacity; layers.splice(active+1,0,L); remapUndo(function(i){ return i>active?i+1:i; }); active++; renderLayerList(); requestRender(); markDirty(); }
+function addLayer(){ if(!roomFor(1)) return; commitSelection(); layers.splice(active+1,0,makeLayer("Layer "+(layers.length+1))); remapUndo(function(i){ return i>active?i+1:i; }); active++; renderLayerList(); requestRender(); markDirty(); }
+function dupLayer(){ var S0=curLayer(); if(!roomFor(1+(S0.mask?1:0))) return; commitSelection(); var L=makeLayer(S0.name+" copy"); L.ctx.drawImage(S0.canvas,0,0); L.opacity=S0.opacity; L.blend=S0.blend; copyMask(S0,L); layers.splice(active+1,0,L); remapUndo(function(i){ return i>active?i+1:i; }); active++; renderLayerList(); requestRender(); markDirty(); }
 function delLayer(){ if(layers.length<=1){ pill("Need at least one layer"); return; } commitSelection(); var del=active; layers.splice(del,1); remapUndo(function(i){ return i===del?-1:(i>del?i-1:i); }); active=Math.max(0,active-1); renderLayerList(); requestRender(); markDirty(); }
 function moveLayer(dir){ var ni=active+dir; if(ni<0||ni>=layers.length) return; commitSelection(); var t=layers[active], a0=active; layers[active]=layers[ni]; layers[ni]=t; remapUndo(function(i){ return i===a0?ni:(i===ni?a0:i); }); active=ni; renderLayerList(); requestRender(); markDirty(); }
 
@@ -913,7 +1254,7 @@ function recordFrame(){
   if(!recOn) return;
   var c=document.createElement("canvas"); c.width=Math.round(DOC_W/3); c.height=Math.round(DOC_H/3);
   var x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height);
-  for(var i=0;i<layers.length;i++){ if(!layers[i].visible) continue; x.globalAlpha=layers[i].opacity; x.drawImage(layers[i].canvas,0,0,c.width,c.height); }
+  drawLayers(x,layers,0,0,c.width,c.height);
   frames.push(c); updateFrameN();
 }
 function updateFrameN(){ $("#frameN").textContent=frames.length; }
@@ -960,7 +1301,11 @@ function saveSpriteSheet(){
 function serializeDoc(name){
   commitSelection(); syncFrame();
   return { app:"jamm-pad", v:2, name:name, w:DOC_W, h:DOC_H, fps:anim.fps,
-    frames:anim.frames.map(function(f){ return {active:f.active, layers:f.layers.map(function(L){ return {name:L.name,visible:L.visible,opacity:L.opacity,data:L.canvas.toDataURL("image/png")}; })}; }) };
+    frames:anim.frames.map(function(f){ return {active:f.active, layers:f.layers.map(function(L){
+      var o={name:L.name,visible:L.visible,opacity:L.opacity,data:L.canvas.toDataURL("image/png")};
+      if(L.blend&&L.blend!=="source-over") o.blend=L.blend;
+      if(L.mask) o.mask=L.mask.toDataURL("image/png");
+      return o; })}; }) };
 }
 
 /* ---------- projects (localStorage) ---------- */
@@ -991,14 +1336,20 @@ function renderProjects(){
 }
 function loadProject(rec){
   var fr=rec.frames&&rec.frames.length?rec.frames:[{active:0,layers:rec.layers||[]}];
-  DOC_W=rec.w||DOC_W; DOC_H=rec.h||DOC_H; preview.width=DOC_W; preview.height=DOC_H;
-  stopAnim(); frames=[]; selection=null; clipboard=null; undoStack=[]; redoStack=[];
+  var nw=rec.w||DOC_W, nh=rec.h||DOC_H;
+  var need=canvasMB(canvasCount(fr.map(function(f){ return {layers:(f.layers||[]).map(function(ld){ return {hasMask:!!ld.mask}; })}; })),nw,nh);
+  if(need>canvasBudgetMB() && !confirm("This artwork needs about "+Math.round(need)+" MB of canvas memory, more than this device usually allows ("+canvasBudgetMB()+" MB). It may run slowly or crash. Open it anyway?")) return;
+  DOC_W=nw; DOC_H=nh; preview.width=DOC_W; preview.height=DOC_H;
+  stopAnim(); frames=[]; selection=null; clipboard=null; undoStack=[]; redoStack=[]; maskEditing=false; dropAdjPreview(true);
   if(rec.fps){ anim.fps=Math.max(1,Math.min(24,+rec.fps)); $("#fps").value=anim.fps; $("#fpsN").textContent=anim.fps; }
   var pending=0;
   anim.frames=fr.map(function(f){
     var ls=(f.layers&&f.layers.length?f.layers:[{name:"Layer 1",visible:true,opacity:1}]).map(function(ld){
       var L=makeLayer(ld.name||"Layer"); L.visible=ld.visible!==false; L.opacity=ld.opacity==null?1:ld.opacity;
-      if(ld.data){ pending++; var im=new Image(); im.onload=function(){ L.ctx.drawImage(im,0,0); if(--pending===0){ renderLayerList(); renderFrameStrip(); requestRender(); } }; im.onerror=function(){ --pending; }; im.src=ld.data; }
+      L.blend=BLENDS.indexOf(ld.blend)>=0?ld.blend:"source-over";
+      function done(){ if(--pending===0){ renderLayerList(); renderFrameStrip(); requestRender(); } }
+      if(ld.data){ pending++; var im=new Image(); im.onload=function(){ L.ctx.drawImage(im,0,0); done(); }; im.onerror=done; im.src=ld.data; }
+      if(ld.mask){ pending++; ensureMask(L); var mi=new Image(); mi.onload=function(){ L.mctx.clearRect(0,0,L.mask.width,L.mask.height); L.mctx.drawImage(mi,0,0); done(); }; mi.onerror=done; mi.src=ld.mask; }
       return L;
     });
     return {layers:ls,active:f.active||0};
@@ -1015,48 +1366,113 @@ function pill(html){ var p=$("#pill"); p.innerHTML=html; p.classList.add("show")
    INPUT: pointer / mouse / touch
    ============================================================ */
 var activePointers=new Map(), pinchStart=null;
+var strokePid=null, gestureNav=false, navGesture=null, fingerPan=null, steadyPt=null, steadyRaw=null;
+var penOnly=false, penOnlySet=false;
+try{ var _po=localStorage.getItem("jammpad.penOnly"); if(_po!==null){ penOnly=_po==="1"; penOnlySet=true; } }catch(e){}
+function setPenOnly(on,quiet){
+  penOnly=!!on; penOnlySet=true;
+  try{ localStorage.setItem("jammpad.penOnly",penOnly?"1":"0"); }catch(e){}
+  $("#penOnly").classList.toggle("on",penOnly);
+  if(!quiet) pill(penOnly?"<b>Pen only</b> on — fingers pan and zoom, the pen draws":"Pen only off — fingers draw again");
+}
+/* pointers that pan/zoom: everything but the drawing pointer (in Pen only mode, just fingers) */
+function navPts(){ var a=[]; activePointers.forEach(function(q,id){ if(id!==strokePid && (!penOnly||q.type==="touch")) a.push(q); }); return a; }
 board.addEventListener("contextmenu",function(e){ e.preventDefault(); });
 
+function navDown(){
+  gestureNav=true;
+  var n=navPts();
+  n.forEach(function(q){ if(q.sx==null){ q.sx=q.x; q.sy=q.y; } });
+  if(!navGesture) navGesture={t:performance.now(),max:0,moved:false};
+  navGesture.max=Math.max(navGesture.max,n.length);
+  if(n.length>=2){ fingerPan=null; startPinch(); }
+  else if(n.length===1){ pinchStart=null; fingerPan={x:n[0].x,y:n[0].y,vx:view.x,vy:view.y}; }
+}
 board.addEventListener("pointerdown",function(e){
-  board.setPointerCapture(e.pointerId);
-  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(activePointers.size>=2){ drawing=false; previewActive=false; startPinch(); return; }
+  try{ board.setPointerCapture(e.pointerId); }catch(_){}
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY,type:e.pointerType});
+  if(e.pointerType==="pen" && !penOnlySet){ setPenOnly(true,true); pill("Pen found — <b>Pen only</b> is on: fingers pan and zoom. Switch it off under Tool options."); }
+  if(penOnly && e.pointerType==="touch"){ navDown(); return; }
+  if(strokePid!==null){
+    if(penOnly) { activePointers.delete(e.pointerId); return; }   /* a second pen/mouse button: ignore */
+    if(panning) panning=false; else cancelStroke();
+    strokePid=null; navDown(); return;
+  }
+  if(gestureNav){ navDown(); return; }
+  strokePid=e.pointerId;
   if(spaceDown){ panning=true; panStart={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y}; return; }
   if(anim.playing){ toggleAnim(); }
   pMul=pressureMul(e);
-  var doc=snapDoc(screenToDoc(e.clientX,e.clientY));
-  beginStroke(doc, e.button===2);
+  var raw=screenToDoc(e.clientX,e.clientY);
+  steadyPt={x:raw.x,y:raw.y}; steadyRaw=null;
+  beginStroke(snapDoc(raw), e.button===2);
 });
 function pressureMul(e){ return (pressureOn && e.pointerType!=="mouse" && e.pressure>0 && e.pressure!==0.5) ? 0.3+e.pressure*1.4 : 1; }
+function strokeMove(e){
+  var brush=drawing&&(tool==="Pen"||tool==="Eraser");
+  var evs=(brush&&e.getCoalescedEvents)?e.getCoalescedEvents():null;
+  if(!evs||!evs.length) evs=[e];
+  for(var k=0;k<evs.length;k++){
+    var ev=evs[k];
+    if(drawing) pMul=pressureMul(ev);
+    var raw=screenToDoc(ev.clientX,ev.clientY);
+    if(brush && steadyV>0 && steadyPt){
+      var f=1-Math.min(0.95,steadyV/100);
+      steadyPt={x:steadyPt.x+(raw.x-steadyPt.x)*f, y:steadyPt.y+(raw.y-steadyPt.y)*f}; steadyRaw=raw; raw=steadyPt;
+    }
+    var doc=snapDoc(raw);
+    lastHover=doc;
+    moveStroke(doc, e.buttons===2);
+  }
+}
 board.addEventListener("pointermove",function(e){
-  if(activePointers.has(e.pointerId)) activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(drawing) pMul=pressureMul(e);
+  var q=activePointers.get(e.pointerId);
+  if(q){ q.x=e.clientX; q.y=e.clientY; if(navGesture && q.sx!=null && Math.hypot(q.x-q.sx,q.y-q.sy)>12) navGesture.moved=true; }
   var doc=snapDoc(screenToDoc(e.clientX,e.clientY));
-  lastHover=doc; if(tool==="Polygon"&&poly.length){ polyHover=doc; requestRender(); }
+  if(!gestureNav){ lastHover=doc; if(tool==="Polygon"&&poly.length){ polyHover=doc; requestRender(); } }
   $("#statXY").textContent=Math.round(doc.x)+", "+Math.round(doc.y);
-  if(activePointers.size>=2){ doPinch(); return; }
-  if(panning){ view.x=panStart.vx+(e.clientX-panStart.x); view.y=panStart.vy+(e.clientY-panStart.y); requestRender(); return; }
-  if(previewActive){ moveStroke(doc, e.buttons===2); }
-  else moveStroke(doc, e.buttons===2);
+  if(q && e.pointerId===strokePid){
+    if(panning){ view.x=panStart.vx+(e.clientX-panStart.x); view.y=panStart.vy+(e.clientY-panStart.y); requestRender(); return; }
+    strokeMove(e); return;
+  }
+  if(q && gestureNav){
+    var n=navPts();
+    if(n.length>=2) doPinch();
+    else if(n.length===1 && fingerPan && penOnly){ view.x=fingerPan.vx+(n[0].x-fingerPan.x); view.y=fingerPan.vy+(n[0].y-fingerPan.y); requestRender(); }
+  }
 });
 function up(e){
-  if(activePointers.has(e.pointerId)) activePointers.delete(e.pointerId);
-  if(activePointers.size<2) pinchStart=null;
-  if(panning){ panning=false; return; }
-  if(activePointers.size>=1) return;
-  endStroke(e.button===2);
+  if(!activePointers.has(e.pointerId)) return;
+  activePointers.delete(e.pointerId);
+  if(e.pointerId===strokePid){
+    strokePid=null;
+    if(panning){ panning=false; return; }
+    if(steadyRaw && drawing && (tool==="Pen"||tool==="Eraser")){ moveStroke(snapDoc(steadyRaw), false); }  /* catch the line up to the pen */
+    steadyRaw=null; steadyPt=null;
+    endStroke(e.button===2); return;
+  }
+  if(!gestureNav) return;
+  var n=navPts();
+  if(n.length>=2){ startPinch(); }
+  else if(n.length===1){ pinchStart=null; fingerPan={x:n[0].x,y:n[0].y,vx:view.x,vy:view.y}; }
+  else {
+    var g=navGesture; navGesture=null; gestureNav=false; pinchStart=null; fingerPan=null;
+    if(g && !g.moved && performance.now()-g.t<350){
+      if(g.max===2){ undo(); } else if(g.max===3){ redo(); }
+    }
+  }
 }
 board.addEventListener("pointerup",up);
 board.addEventListener("pointercancel",up);
 
 function startPinch(){
-  var pts=[...activePointers.values()];
-  pinchStart={ d:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y),
+  var pts=navPts(); if(pts.length<2){ pinchStart=null; return; }
+  pinchStart={ d:Math.max(1,Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y)),
     cx:(pts[0].x+pts[1].x)/2, cy:(pts[0].y+pts[1].y)/2, scale:view.scale, vx:view.x, vy:view.y };
 }
 function doPinch(){
   if(!pinchStart) { startPinch(); return; }
-  var pts=[...activePointers.values()]; if(pts.length<2) return;
+  var pts=navPts(); if(pts.length<2) return;
   var d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
   var cx=(pts[0].x+pts[1].x)/2, cy=(pts[0].y+pts[1].y)/2;
   var r=stage.getBoundingClientRect();
@@ -1122,6 +1538,14 @@ $("#color2").oninput=function(){ color2=this.value; };
 $("#addLayer").onclick=addLayer; $("#dupLayer").onclick=dupLayer; $("#delLayer").onclick=delLayer;
 $("#upLayer").onclick=function(){ moveLayer(1); }; $("#dnLayer").onclick=function(){ moveLayer(-1); };
 $("#layerOpacity").oninput=function(){ curLayer().opacity=(+this.value)/100; renderLayerList(); requestRender(); markDirty(); };
+$("#layerBlend").onchange=function(){ curLayer().blend=this.value; renderLayerList(); requestRender(); markDirty(); pill("Blend: <b>"+this.options[this.selectedIndex].text+"</b>"); };
+["adjBright","adjContrast","adjSat","adjHue"].forEach(function(id){ $("#"+id).oninput=adjInput; });
+$("#adjApply").onclick=adjApply; $("#adjReset").onclick=function(){ adjDirty=true; dropAdjPreview(); };
+$("#wandTol").oninput=function(){ wandTol=+this.value; $("#wandTolN").textContent=this.value; };
+$("#steady").oninput=function(){ steadyV=+this.value; $("#steadyN").textContent=this.value; };
+$("#penOnly").onclick=function(){ setPenOnly(!penOnly); };
+$("#maskAdd").onclick=addMask; $("#maskEdit").onclick=toggleMaskEdit; $("#maskClear").onclick=clearMask; $("#maskDel").onclick=delMask;
+Array.prototype.forEach.call(document.querySelectorAll(".szp"),function(b){ b.onclick=function(){ resizeCanvas(+b.dataset.w,+b.dataset.h); }; });
 
 /* animation */
 $("#addFrame").onclick=function(){ addFrame(false); }; $("#blankFrame").onclick=function(){ addFrame(true); };
@@ -1234,20 +1658,20 @@ function cycleTool(dir){ var i=TOOLS.indexOf(tool); setTool(TOOLS[(i+dir+TOOLS.l
 function beginStrokeGP(){
   var doc=snapDoc({x:gpCursor.x,y:gpCursor.y});
   if(tool==="Polygon"){ poly.push(doc); requestRender(); return; }
-  if(tool==="Fill"){ pushUndo(); floodFill(curLayer().ctx,doc.x,doc.y,strokeColor()); recordFrame(); requestRender(); return; }
+  if(tool==="Fill"){ pushUndo(paintToMask()); floodFill(activeCtx(),doc.x,doc.y,strokeColor()); recordFrame(); requestRender(); return; }
   if(tool==="Pick"){ pickColor(doc); return; }
   if(tool==="Text"){ placeText(doc,false); return; }
-  if(tool==="Select"){ pill("Select tool needs mouse or touch"); return; }
-  pushUndo(); drawing=true; lastDoc=doc; startDoc=doc;
+  if(isSelTool()){ pill("Selection tools need mouse, pen or touch"); return; }
+  pushUndo(paintToMask()); drawing=true; lastDoc=doc; startDoc=doc;
   if(["Line","Rect","Ellipse","GFill"].indexOf(tool)>=0){ previewActive=true; }
-  else if(tool==="Pen"||tool==="Eraser"){ symPoints(doc).forEach(function(p){ stampDot(curLayer().ctx,p,strokeColor()); }); }
-  else if(tool==="Spray"){ symPoints(doc).forEach(function(p){ sprayAt(curLayer().ctx,p,strokeColor()); }); }
+  else if(tool==="Pen"||tool==="Eraser"){ symPoints(doc).forEach(function(p){ stampDot(activeCtx(),p,strokeColor()); }); }
+  else if(tool==="Spray"){ symPoints(doc).forEach(function(p){ sprayAt(activeCtx(),p,strokeColor()); }); }
 }
 function moveStrokeGP(){
   var doc=snapDoc({x:gpCursor.x,y:gpCursor.y});
   if(!drawing){ return; }
-  if(tool==="Pen"||tool==="Eraser"){ var A=symPoints(lastDoc),B=symPoints(doc); for(var i=0;i<A.length;i++) drawSeg(curLayer().ctx,A[i],B[i],strokeColor()); lastDoc=doc; }
-  else if(tool==="Spray"){ symPoints(doc).forEach(function(p){ sprayAt(curLayer().ctx,p,strokeColor()); }); }
+  if(tool==="Pen"||tool==="Eraser"){ var A=symPoints(lastDoc),B=symPoints(doc); for(var i=0;i<A.length;i++) drawSeg(activeCtx(),A[i],B[i],strokeColor()); lastDoc=doc; }
+  else if(tool==="Spray"){ symPoints(doc).forEach(function(p){ sprayAt(activeCtx(),p,strokeColor()); }); }
   else if(previewActive){ lastHover=doc; pctx.clearRect(0,0,DOC_W,DOC_H); drawShape(pctx,startDoc,doc,strokeColor(),true); }
 }
 
@@ -1255,6 +1679,8 @@ function moveStrokeGP(){
    INIT
    ============================================================ */
 function init(){
+  $("#penOnly").classList.toggle("on",penOnly);
+  if(location.hash==="#jp-test") window.__jp=function(src){ return eval(src); };   /* automated tests only */
   $("#verTag").textContent="v"+APP_VERSION; $("#verTag2").textContent="v"+APP_VERSION;
   sizeBoard(); buildTools(); buildSwatches();
   setSize(8); flowV=1; segV=1;
@@ -1421,7 +1847,20 @@ var COLORW={red:0,crimson:352,orange:25,amber:40,yellow:55,lime:90,green:125,eme
 
 var SURPRISE=["sunset mountains, calm","neon city at night","pastel flower garden","galaxy with a ringed planet","aurora over snowy forest","warm desert dunes at dusk","underwater coral reef, colorful fish","rainbow mandala, detailed","stormy ocean waves","misty pine forest at dawn","chaotic neon abstract, glow","golden wheat meadow, minimal","ice mountains under stars","vaporwave skyline","night ocean with full moon","fire nebula, detailed","erupting volcano at night","pastel hot air balloons at sunrise","snowy village at night, glowing windows","misty cottage in a pine forest"];
 
-var aiBusy=false, aiLastPrompt="", aiVarN=0;
+/* fine grain finishing pass: small light and dark flecks that follow the noise field */
+function aiDetailPass(S,ctx,P){
+  var n=Math.round(70*P.mods.density), done=0, batch=22;
+  while(done<n){ (function(cnt){ S.push(function(){
+    for(var k=0;k<cnt;k++){
+      var x=P.rnd()*P.W, y=P.rnd()*P.H, nz=P.noise(x/85,y/85);
+      ctx.globalAlpha=0.045+P.rnd()*0.06;
+      ctx.fillStyle=(nz>0.5)?"rgba(255,255,255,1)":"rgba(0,0,0,1)";
+      var sz=0.6+P.rnd()*1.3; ctx.fillRect(x,y,sz,sz);
+    }
+    ctx.globalAlpha=1;
+  }); })(Math.min(batch,n-done)); done+=batch; }
+}
+var aiBusy=false, aiLastPrompt="", aiVarN=0, AI_DETAIL=1.35;
 
 function aiParse(t){
   var words=t.toLowerCase().replace(/[^a-z0-9\s]/g," ").split(/\s+/).filter(Boolean);
@@ -1441,6 +1880,7 @@ function aiParse(t){
     density:has("detailed","dense","intricate","busy","complex")?1.6:(has("minimal","simple","clean","sparse")?0.55:1),
     chaos:has("chaotic","wild","crazy","messy","energetic")?1.7:(has("calm","peaceful","serene","gentle","smooth")?0.6:1)
   };
+  mods.density*=AI_DETAIL;   // detail boost: denser scenes
   var palName=null,i;
   for(i=0;i<words.length&&!palName;i++) palName=PALSYN[words[i]]||null;
   var colorHue=null;
@@ -1483,7 +1923,7 @@ function pcol(P,i,l,a){
   return hsl(h,s,li,a==null?1:a);
 }
 function skySteps(S,ctx,P,yTo){
-  var bands=30,i;
+  var bands=46,i;
   for(i=0;i<bands;i++)(function(i){S.push(function(){
     var t=i/(bands-1),y=t*yTo,bh=yTo/bands;
     var h=lerp(P.pal.bg[0],P.pal.bg[1],t),li=lerp(P.pal.bg[2],P.pal.bg[3],t);
@@ -2171,6 +2611,7 @@ function aiGenerate(prompt,seedShift){
   prompt=(prompt||"").trim();
   if(!prompt){ pill("Type what to paint — e.g. <b>sunset mountains</b>"); $("#aiPrompt").focus(); return; }
   if(aiBusy){ pill("Still painting — one moment"); return; }
+  if(!roomFor(1)) return;
   aiBusy=true; aiLastPrompt=prompt;
   var seed=(hashStr(prompt.toLowerCase())+(seedShift||0))>>>0;
   var parsed=aiParse(prompt);
@@ -2179,6 +2620,7 @@ function aiGenerate(prompt,seedShift){
   var L=makeLayer("AI: "+(prompt.length>16?prompt.slice(0,16)+"…":prompt));
   layers.splice(active+1,0,L); active++; renderLayerList();
   var steps=parsed.gen(L.ctx,P);
+  aiDetailPass(steps,L.ctx,P);
   var gBtn=$("#aiGen"),i=0;
   gBtn.disabled=true; gBtn.textContent="Painting…"; gBtn.setAttribute("aria-busy","true");
   pill("Painting <b>"+prompt+"</b>…");
@@ -2209,6 +2651,8 @@ function importArtFile(file){
   if(/^image\//.test(file.type)){
     var url=URL.createObjectURL(file),im=new Image();
     im.onload=function(){
+      URL.revokeObjectURL(url);
+      if(!roomFor(1)) return;
       commitSelection();
       var L=makeLayer((file.name.replace(/\.[^.]+$/,"")||"Imported").slice(0,18));
       var s=Math.min(DOC_W/im.width,DOC_H/im.height);
