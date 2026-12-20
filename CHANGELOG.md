@@ -2,6 +2,33 @@
 
 All notable changes to JAMM Pad. The app is a single `index.html`; versions are shown in the title bar.
 
+## 1.3.0 — 2026-12-20
+
+### Added
+- **Layer blend modes** — Normal, Multiply, Screen, Overlay, Darken, Lighten, Color Dodge, Color Burn, Hard Light, Soft Light, Difference, Exclusion, Hue, Saturation, Color, Luminosity. Used by the view and by every export (PNG, GIF, sprite sheet, frame thumbnails).
+- **Layer masks** — hide parts of a layer without erasing them. Add / Edit / Clear / Del in the Layers panel; with Edit on, the Eraser hides and other brushes reveal, and hidden parts show red.
+- **Lasso** (`Q`) and **Magic wand** (`W`) selections, with a wand tolerance slider. Move, cut, copy and paste work on the selected shape.
+- **Adjust** panel — brightness, contrast, saturation and hue with a live preview, then Apply (one undo step).
+- **Bigger canvases** — 1280x800, 1600x1000, 1920x1200, 2560x1600 and 2048x2048. All frames, layers and masks scale to fit.
+- **Pen only** mode — switches on the first time a stylus touches the canvas; fingers then pan and zoom instead of drawing. Toggle under Tool options.
+- **Steady** slider — smooths shaky strokes.
+- **Two-finger tap = undo, three-finger tap = redo.**
+- AI Painter draws denser scenes with a fine grain pass and smoother skies.
+- `tests/test_app.py` — browser checks (Playwright).
+
+### Changed
+- `.jam` files, saved projects and autosave now keep each layer's blend mode and mask. Older files still open.
+- Undo keeps fewer steps on large canvases and on phones so memory stays bounded; a memory guard refuses frames, layers or canvas sizes the device cannot hold.
+- Strokes use every pen sample the browser reports (coalesced pointer events) for smoother lines.
+- Bigger buttons and sliders on touch screens; the app respects notches and home bars.
+- Service-worker cache bumped to `jamm-pad-v4`.
+
+### Fixed
+- **Blur did nothing in Safari** (iPhone, iPad, Mac): it relied on canvas filters, which Safari lacks. Blur and Adjust are now computed directly.
+- Starting a pinch left a stray dot or stroke (and an undo step) from the first finger.
+- After a rectangle select, moving the mouse kept resizing the selection and the next tool could draw while hovering.
+- Picking a colour or placing a polygon point no longer wipes the redo history.
+
 ## 1.2.0 — 2026-10-13
 
 ### Added
