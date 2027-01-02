@@ -1,6 +1,30 @@
 # Changelog
 
-All notable changes to JAMM Pad. The app is a single `index.html`; versions are shown in the title bar.
+All notable changes to JAMM Pad. The app is a single `index.html`; see the version list below.
+
+## 3.0.0 (2027-01-01)
+
+JAMM Pad is rebuilt from the ground up. Drawings from every earlier version still open.
+
+### New
+- A new look, and the background can be any picture or color.
+- 24 brushes on a new engine, with a tuning panel, a pressure curve, and brushes you can save and share as `.jambrush` files.
+- Comic pages with panel layouts, and speech, thought, shout, whisper and caption bubbles you can edit later.
+- Selections can be moved, sized, turned and flipped. Brushes stay inside them.
+- Five backgrounds to draw over.
+- Automatic saving of the last eight drawings.
+- `jamm.run()` lets another program draw.
+
+### Kept
+- Animation with GIF and sprite sheet export, layers and blend modes, lasso and wand, text, adjust, symmetry, pen only, two-finger undo, game controller, offline use.
+
+### Not in this version
+- Layer masks, pixel grid, gradient fill, timelapse, reference picture, palette files, blur and pixelate. Masks in old files are applied when the file opens.
+- The pattern painter that was labelled "AI Painter".
+- The old version is at tag `v1.3.0`.
+
+### Fixed
+- Updating JAMM Pad deleted the offline copies of other apps on the same address.
 
 ## 1.3.0 — 2026-12-20
 

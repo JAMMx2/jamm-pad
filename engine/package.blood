@@ -1,0 +1,8 @@
+Package {
+    name: "jamm-engine"
+    src: "."
+    entry: "jamm.engine.root"
+    deps: []
+    caps: []
+    ffi: Ffi { symbols: ["je_*"] }
+}

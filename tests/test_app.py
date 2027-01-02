@@ -1,188 +1,134 @@
-"""Browser checks for JAMM Pad. Run: python3 tests/test_app.py  (needs playwright + Chrome)."""
-import os, sys, pathlib
-from playwright.sync_api import sync_playwright
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-URL = ROOT.joinpath("index.html").as_uri() + "#jp-test"
-fails = []; n = 0
-def check(name, cond, extra=""):
-    global n; n += 1
-    print(("ok   " if cond else "FAIL ") + name + (("  -> " + str(extra)) if (extra != "" and not cond) else ""))
-    if not cond: fails.append(name)
+"""Click-through test of every JAMM Pad feature.
 
-SETUP = """
-window.T = {
-  px: function(c,x,y){ var d=c.getContext('2d').getImageData(x,y,1,1).data; return [d[0],d[1],d[2],d[3]]; },
-  flat: function(x,y){ return T.px(__jp('flatten(false)'),x,y); },
-  ev: function(type,id,x,y,ptype,extra){ var b=document.getElementById('board'), r=b.getBoundingClientRect();
-    var o={pointerId:id,clientX:r.left+x,clientY:r.top+y,pointerType:ptype||'touch',bubbles:true,cancelable:true,pressure:0.5,isPrimary:id===1,button:0,buttons:type==='pointerup'?0:1};
-    for(var k in (extra||{})) o[k]=extra[k]; b.dispatchEvent(new PointerEvent(type,o)); },
-  inked: function(){ var d=__jp('curLayer().ctx.getImageData(0,0,DOC_W,DOC_H).data'), c=0; for(var i=3;i<d.length;i+=4) if(d[i]) c++; return c; }
-};
-board.setPointerCapture=function(){};
-window.confirm=function(){ return true; };
+    pip install playwright pillow && playwright install chromium
+    python3 tests/test_app.py                      # BROWSER=webkit or firefox for the others
+    SPEED=1 python3 tests/test_app.py              # also fail if drawing is slow with the processor slowed 6x
 """
-with sync_playwright() as pw:
-    b = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
-    pg = b.new_page(viewport={"width": 1300, "height": 850})
-    errs = []
-    pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
-    pg.goto(URL); pg.wait_for_timeout(400)
-    pg.evaluate(SETUP)
-    J = lambda src: pg.evaluate("(s)=>__jp(s)", src)
-    E = pg.evaluate
-
-    check("loads, version 1.3.0", J("APP_VERSION") == "1.3.0" and "1.3.0" in pg.inner_text("#verTag"))
-    check("new tools present", J("TOOLS.indexOf('Lasso')>=0 && TOOLS.indexOf('Wand')>=0 && TOOL_KEYS.q==='Lasso' && TOOL_KEYS.w==='Wand'"))
-
-    # ---- blend modes ----
-    J("curLayer().ctx.fillStyle='rgb(200,100,50)'; curLayer().ctx.fillRect(0,0,DOC_W,DOC_H); addLayer(); curLayer().ctx.fillStyle='rgb(128,128,128)'; curLayer().ctx.fillRect(0,0,400,400); 1")
-    check("normal blend shows top layer", E("T.flat(10,10)")[:3] == [128, 128, 128])
-    J("curLayer().blend='multiply'; 1")
-    m = E("T.flat(10,10)")
-    check("multiply blend = product", all(abs(m[i] - v) <= 2 for i, v in enumerate([100, 50, 25])), m)
-    pg.select_option("#layerBlend", "screen")
-    m = E("T.flat(10,10)")
-    check("blend select drives the layer (screen)", J("curLayer().blend") == "screen" and abs(m[0] - 228) <= 2, m)
-    J("curLayer().opacity=0.5; curLayer().blend='source-over'; 1")
-    m = E("T.flat(10,10)")
-    check("layer opacity composites", abs(m[0] - 164) <= 2, m)
-    J("curLayer().opacity=1; 1")
-
-    # ---- masks ----
-    pg.click("#maskAdd")
-    check("mask added and editing on", J("!!curLayer().mask && maskEditing"))
-    u0 = J("undoStack.length")
-    J("setTool('Eraser'); setSize(40); beginStroke({x:100,y:100}); moveStroke({x:200,y:100}); endStroke(); 1")
-    check("erasing on mask hides the layer", E("T.flat(150,100)")[:3] == [200, 100, 50])
-    check("layer pixels untouched under mask", E("T.px(__jp('curLayer().canvas'),150,100)") == [128, 128, 128, 255])
-    check("mask stroke is one undo step tagged mask", J("undoStack.length") == u0 + 1 and J("undoStack[undoStack.length-1].mask") is True)
-    J("setTool('Pen'); beginStroke({x:150,y:100}); endStroke(); 1")
-    check("painting on mask reveals", E("T.flat(150,100)")[:3] == [128, 128, 128])
-    J("undo(); undo(); 1")
-    check("undo restores the mask", E("T.flat(150,100)")[:3] == [128, 128, 128] and E("T.flat(110,100)")[:3] == [128, 128, 128])
-    J("redo(); 1")
-    check("redo re-hides", E("T.flat(110,100)")[:3] == [200, 100, 50])
-    # effects while mask-editing hit the layer and undo restores the layer
-    J("fxInvert(); 1")
-    check("effect during mask edit changes the layer", E("T.px(__jp('curLayer().canvas'),300,300)") == [127, 127, 127, 255])
-    check("...and leaves the mask alone", E("T.px(__jp('curLayer().mask'),110,100)")[3] == 0 and E("T.px(__jp('curLayer().mask'),300,300)")[3] == 255)
-    J("undo(); 1")
-    check("undo of that effect restores the layer, not the mask", E("T.px(__jp('curLayer().canvas'),300,300)") == [128, 128, 128, 255] and E("T.px(__jp('curLayer().mask'),110,100)")[3] == 0)
-    # serialise + reload keeps blend and mask
-    J("curLayer().blend='multiply'; window.__rec=JSON.parse(JSON.stringify(serializeDoc('t'))); 1")
-    check("saved file carries blend + mask", J("__rec.frames[0].layers[1].blend==='multiply' && /^data:image\\/png/.test(__rec.frames[0].layers[1].mask)"))
-    J("newDoc(); loadProject(__rec); 1"); pg.wait_for_timeout(500)
-    check("reload restores blend + mask", J("layers.length===2 && layers[1].blend==='multiply' && !!layers[1].mask"))
-    m = E("T.flat(110,100)"); m2 = E("T.flat(300,300)")
-    check("reloaded art composites the same", m[:3] == [200, 100, 50] and all(abs(m2[i] - v) <= 2 for i, v in enumerate([100, 50, 25])), (m, m2))
-    J("active=1; renderLayerList(); addFrame(false); 1")
-    check("duplicated frame copies blend + mask", J("anim.frames.length===2 && layers[1].blend==='multiply' && !!layers[1].mask && layers[1].mask!==anim.frames[0].layers[1].mask"))
-    J("delFrame(); active=1; renderLayerList(); dupLayer(); 1")
-    check("duplicated layer copies blend + mask", J("layers.length===3 && layers[2].blend==='multiply' && !!layers[2].mask"))
-    J("delLayer(); active=1; renderLayerList(); setMaskEditing(true); 1")
-    pg.click("#maskDel")
-    check("mask delete removes it and its undo steps", J("!curLayer().mask && !maskEditing && undoStack.every(function(s){return !s.mask;})"))
-
-    # ---- selections ----
-    J("newDoc(); curLayer().ctx.fillStyle='#ff0000'; curLayer().ctx.fillRect(100,100,100,100); curLayer().ctx.fillStyle='#0000ff'; curLayer().ctx.fillRect(400,100,50,50); 1")
-    J("setTool('Wand'); beginStroke({x:150,y:150}); endStroke(); 1")
-    check("wand selects the red square exactly", J("selection && selection.x===100 && selection.y===100 && selection.w===100 && selection.h===100 && !!selection.mask"), J("selection && [selection.x,selection.y,selection.w,selection.h]"))
-    J("beginStroke({x:150,y:150}); moveStroke({x:450,y:450}); endStroke(); commitSelection(); 1")
-    check("wand selection moves the pixels", E("T.px(__jp('curLayer().canvas'),150,150)")[3] == 0 and E("T.px(__jp('curLayer().canvas'),450,450)") == [255, 0, 0, 255])
-    J("setTool('Lasso'); beginStroke({x:390,y:90}); [[460,90],[460,160],[390,160]].forEach(function(q){ moveStroke({x:q[0],y:q[1]}); }); endStroke(); 1")
-    check("lasso makes a shaped selection", J("selection && !!selection.mask && selection.w===70 && selection.h===70"), J("selection && [selection.x,selection.y,selection.w,selection.h]"))
-    J("deleteSelection(); 1")
-    check("delete cuts the lassoed pixels", E("T.px(__jp('curLayer().canvas'),425,125)")[3] == 0)
-    J("undo(); 1")
-    check("undo brings them back", E("T.px(__jp('curLayer().canvas'),425,125)") == [0, 0, 255, 255])
-    # triangle lasso only takes the inside
-    J("setTool('Lasso'); beginStroke({x:400,y:400}); moveStroke({x:500,y:400}); moveStroke({x:400,y:500}); endStroke(); deleteSelection(); 1")
-    check("lasso respects its shape", E("T.px(__jp('curLayer().canvas'),410,410)")[3] == 0 and E("T.px(__jp('curLayer().canvas'),495,495)") == [255, 0, 0, 255])
-    # rectangle select: hovering afterwards must not resize it
-    J("setTool('Select'); beginStroke({x:10,y:10}); moveStroke({x:60,y:60}); endStroke(); 1")
-    E("T.ev('pointermove',1,700,500,'mouse',{buttons:0})")
-    check("hover after a rectangle select leaves it alone", J("selection.w===50 && selection.h===50 && !drawing"))
-    J("commitSelection(); setTool('Pen'); 1")
-    k = E("T.inked()"); E("T.ev('pointermove',1,300,300,'mouse',{buttons:0})")
-    check("hover never draws", E("T.inked()") == k)
-
-    # ---- adjustments vs the browser's own filters ----
-    J("""newDoc(); (function(){ var c=curLayer().ctx, g=c.createLinearGradient(0,0,DOC_W,DOC_H); g.addColorStop(0,'#e63946'); g.addColorStop(0.5,'#2a9d8f'); g.addColorStop(1,'#f4d35e'); c.fillStyle=g; c.fillRect(0,0,DOC_W,DOC_H);
-      c.fillStyle='rgba(20,40,200,0.5)'; c.fillRect(200,200,300,300); })(); 1""")
-    worst = E("""()=>{ var worst=0; [[1.3,1,1,0],[1,1.4,1,0],[1,0.6,1,0],[1,1,1.7,0],[1,1,0.2,0],[1,1,1,90],[1,1,1,-120],[0.8,1.2,1.5,45]].forEach(function(v){
-      var L=__jp('curLayer()'), W=L.canvas.width, H=L.canvas.height;
-      var o=document.createElement('canvas'); o.width=W; o.height=H; var ox=o.getContext('2d');
-      ox.filter='brightness('+v[0]+') contrast('+v[1]+') saturate('+v[2]+') hue-rotate('+v[3]+'deg)'; ox.drawImage(L.canvas,0,0);
-      var a=ox.getImageData(0,0,W,H).data, img=L.ctx.getImageData(0,0,W,H); __jp('adjustPixels')(img.data,{b:v[0],c:v[1],s:v[2],h:v[3]});
-      for(var i=0;i<a.length;i+=41){ var d=Math.abs(a[i]-img.data[i]); if(d>worst) worst=d; } }); return worst; }""")
-    check("adjust maths matches the browser filter (max channel diff <= 5)", worst <= 5, worst)
-    before = E("T.flat(50,50)")
-    pg.evaluate("()=>{ var s=document.getElementById('adjBright'); s.value=150; s.dispatchEvent(new Event('input')); }"); pg.wait_for_timeout(120)
-    check("slider previews without changing the layer", J("!!adjPrev") and E("T.px(__jp('curLayer().canvas'),50,50)")[:3] == before[:3] and E("T.flat(50,50)")[0] >= before[0])
-    u0 = J("undoStack.length"); pg.click("#adjApply")
-    aft = E("T.px(__jp('curLayer().canvas'),50,50)")
-    check("apply bakes it in, one undo step, sliders reset", J("undoStack.length") == u0 + 1 and aft[1] > before[1] and pg.input_value("#adjBright") == "100" and J("!adjPrev"), (before, aft))
-    J("undo(); 1")
-    check("undo restores the colours", E("T.px(__jp('curLayer().canvas'),50,50)")[:3] == before[:3])
-
-    # ---- blur without canvas filters ----
-    d = E("""()=>{ __jp("newDoc(); curLayer().ctx.fillStyle='#000'; curLayer().ctx.fillRect(300,200,200,200); 1");
-      var L=__jp('curLayer()'), W=L.canvas.width, H=L.canvas.height, o=document.createElement('canvas'); o.width=W; o.height=H; var ox=o.getContext('2d');
-      ox.filter='blur(3px)'; ox.drawImage(L.canvas,0,0); var a=ox.getImageData(250,150,300,300).data;
-      __jp('fxBlur()'); var b=L.ctx.getImageData(250,150,300,300).data, mx=0, sum=0;
-      for(var i=3;i<a.length;i+=4){ var q=Math.abs(a[i]-b[i]); sum+=q; if(q>mx) mx=q; } return [mx, sum/(a.length/4)]; }""")
-    check("blur is soft and close to a 3px gaussian", d[0] <= 16 and d[1] < 1.5, d)
-    check("blur keeps the middle solid and the far outside clear", E("T.px(__jp('curLayer().canvas'),400,300)")[3] == 255 and E("T.px(__jp('curLayer().canvas'),100,100)")[3] == 0)
-
-    # ---- canvas size ----
-    J("newDoc(); curLayer().ctx.fillStyle='#00ff00'; curLayer().ctx.fillRect(0,0,640,400); addMask(); 1")
-    pg.click(".szp[data-w='1920']")
-    check("resize to 1920x1200 scales layers and masks", J("DOC_W===1920 && DOC_H===1200 && curLayer().canvas.width===1920 && curLayer().mask.width===1920 && preview.width===1920 && undoStack.length===0"))
-    check("art scales with it", E("T.px(__jp('curLayer().canvas'),900,500)")[:3] == [0, 255, 0] and E("T.px(__jp('curLayer().canvas'),1000,500)")[3] == 0)
-    J("canvasBudgetMB=function(){ return 30; }; 1")
-    check("memory guard refuses a canvas that will not fit", J("resizeCanvas(2560,1600)") is False and J("DOC_W") == 1920)
-    nl = J("layers.length"); J("addLayer(); 1")
-    check("memory guard refuses extra layers", J("layers.length") == nl)
-    J("canvasBudgetMB=function(){ return 2000; }; resizeCanvas(1280,800); 1")
-    check("undo depth shrinks on big canvases", J("(function(){ var a=undoMax(); DOC_W=4096; DOC_H=4096; var b=undoMax(); DOC_W=1280; DOC_H=800; return a>b && b>=4; })()"))
-
-    # ---- touch + pen ----
-    J("newDoc(); setTool('Pen'); setSize(10); setPenOnly(false,true); penOnlySet=true; 1")
-    u0 = J("undoStack.length")
-    E("T.ev('pointerdown',1,300,300); T.ev('pointerdown',2,400,300); T.ev('pointermove',1,280,300); T.ev('pointermove',2,430,300); T.ev('pointerup',1,280,300); T.ev('pointerup',2,430,300)")
-    check("pinch leaves no stray mark and no undo step", E("T.inked()") == 0 and J("undoStack.length") == u0 and J("!drawing && !gestureNav"))
-    E("T.ev('pointerdown',1,300,300); T.ev('pointermove',1,340,320); T.ev('pointerup',1,340,320)")
-    k = E("T.inked()")
-    check("one finger still draws", k > 0 and J("undoStack.length") == u0 + 1)
-    E("T.ev('pointerdown',1,500,300); T.ev('pointerdown',2,560,300); T.ev('pointerup',1,500,300); T.ev('pointerup',2,560,300)")
-    check("two-finger tap undoes", E("T.inked()") == 0 and J("undoStack.length") == u0)
-    E("T.ev('pointerdown',1,500,300); T.ev('pointerdown',2,560,300); T.ev('pointerdown',3,620,300); T.ev('pointerup',1,500,300); T.ev('pointerup',2,560,300); T.ev('pointerup',3,620,300)")
-    check("three-finger tap redoes", E("T.inked()") == k)
-    J("penOnlySet=false; 1")
-    E("T.ev('pointerdown',5,300,500,'pen',{pressure:0.7}); T.ev('pointermove',5,360,520,'pen',{pressure:0.7}); T.ev('pointerup',5,360,520,'pen')")
-    k2 = E("T.inked()")
-    check("first pen stroke draws and switches Pen only on", k2 > k and J("penOnly") and "on" in pg.get_attribute("#penOnly", "class"))
-    vx = J("view.x")
-    E("T.ev('pointerdown',1,300,600); T.ev('pointermove',1,340,600); T.ev('pointerup',1,340,600)")
-    check("in Pen only a finger pans instead of drawing", E("T.inked()") == k2 and abs(J("view.x") - vx - 40) < 1)
-    E("T.ev('pointerdown',5,600,500,'pen',{pressure:0.7}); T.ev('pointerdown',1,200,200); T.ev('pointermove',5,650,520,'pen',{pressure:0.7}); T.ev('pointerup',1,200,200); T.ev('pointerup',5,650,520,'pen')")
-    check("a resting finger does not break a pen stroke", E("T.inked()") > k2 and J("!drawing && strokePid===null && !gestureNav"))
-    J("setPenOnly(false,true); steadyV=60; 1")
-    k3 = E("T.inked()")
-    E("T.ev('pointerdown',1,100,700); for(var i=1;i<=20;i++) T.ev('pointermove',1,100+i*10,700+(i%2?12:-12)); T.ev('pointerup',1,300,700)")
-    check("steady stroke draws and reaches the lift point", E("T.inked()") > k3 and J("!drawing"))
-    J("steadyV=0; setTool('Polygon'); 1")
-    E("T.ev('pointerdown',1,300,300); T.ev('pointerdown',2,400,300); T.ev('pointerup',1,300,300); T.ev('pointerup',2,400,300)")
-    check("pinch does not drop a polygon point", J("poly.length") == 0)
-    J("setTool('Pen'); 1")
-
-    # ---- existing features still work ----
-    J("newDoc(); beginStroke({x:50,y:50}); moveStroke({x:150,y:150}); endStroke(); addFrame(false); 1")
-    check("frames + flatten still work", J("anim.frames.length") == 2 and E("T.flat(100,100)")[:3] == [0, 0, 0])
-    check("png export canvas has doc size", J("flatten(true).width===DOC_W"))
-    check("no emoji in the page", not __import__("re").search("[\U0001F300-\U0001FAFF\u2600-\u27BF]", ROOT.joinpath("index.html").read_text(encoding="utf8")) )
-    check("no console errors", not errs, errs[:3])
-    b.close()
-print("\n%d checks, %d failed" % (n, len(fails)))
-sys.exit(1 if fails else 0)
+import asyncio,os,json,math,sys,http.server,threading,functools
+from playwright.async_api import async_playwright
+ROOT=sys.argv[1] if len(sys.argv)>1 else os.path.dirname(os.path.dirname(os.path.abspath(__file__)));URL=sys.argv[2] if len(sys.argv)>2 else None
+if not URL:
+    class Q(http.server.SimpleHTTPRequestHandler):
+        def log_message(s,*a):pass
+    sv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Q,directory=ROOT));threading.Thread(target=sv.serve_forever,daemon=True).start();URL=f'http://127.0.0.1:{sv.server_port}/index.html'
+H="(()=>{const c=document.getElementById('c'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let h=0;for(let i=0;i<d.length;i++)h=(h*31+d[i])|0;return h})()"
+PX="(()=>{const c=document.getElementById('c');return [...c.getContext('2d').getImageData(0,0,c.width,c.height).data]})()"
+close=lambda a,c:len(a)==len(c) and max(abs(x-y) for x,y in zip(a,c))<=4   # browsers round see-through pixels a little differently when saving
+import tempfile;TMP=tempfile.mkdtemp()+'/'
+bad=[];n=0
+def ok(name,c,x=''):
+    global n;n+=1;print(('ok   ' if c else 'FAIL ')+name,'' if c else x)
+    if not c:bad.append(name)
+async def m():
+  async with async_playwright() as p:
+    BN=os.environ.get('BROWSER','chromium');b=await getattr(p,BN).launch();cx=await b.new_context(viewport={'width':1280,'height':800},accept_downloads=True);pg=await cx.new_page();er=[]
+    pg.on('pageerror',lambda e:er.append(str(e)));pg.on('console',lambda x:er.append(x.text) if x.type=='error' else None)
+    h=lambda:pg.evaluate(H);txt=lambda s:pg.inner_text(s);W=pg.wait_for_timeout
+    async def go():
+        await pg.goto(URL);
+        for _ in range(150):
+            if await pg.evaluate('!!self.ready'): break
+            await W(200)
+        else: raise SystemExit('never became ready '+str(er))
+        await W(300)
+    async def page(q): await pg.click('#new');await W(150);await pg.click(f'#pp [data-n="{q}"]');await W(350)
+    async def box(): return await pg.locator('#c').bounding_box()
+    async def drag(*pts):
+        await pg.mouse.move(*pts[0]);await pg.mouse.down()
+        for a,c in zip(pts,pts[1:]):
+            for i in range(1,9): await pg.mouse.move(a[0]+(c[0]-a[0])*i/8,a[1]+(c[1]-a[1])*i/8)
+        await pg.mouse.up();await W(60)
+    async def tool(g,t=None):
+        await pg.click(f'#rail [data-t={g}]')
+        if t:
+            if await pg.locator('.fly').is_hidden(): await pg.click(f'#rail [data-t={g}]')
+            await pg.click(f'.fly [data-t={t}]')
+    await go();await pg.evaluate("localStorage.setItem('jamm-pad.asked','1')");h0=await h();ok('opens with the sample',await txt('#dn')=='Horse and rider')
+    # every brush + undo
+    await page('Wide page');w0=await h();q=await box();seen=set()
+    for t in range(8):
+      await pg.click(f'#tools [data-i="{t}"]')
+      for v in range(3):
+        await pg.click(f'#vr [data-i="{v}"]');y=q['y']+40+(t if t<7 else 2)*60;x=q['x']+30+v*290
+        await drag((x,y),(x+120,y+14),(x+240,y));z=await h();assert z not in seen,(t,v);seen.add(z)
+    ok('24 brushes all paint',len(seen)==24 and w0 not in seen)
+    for _ in range(24): await pg.click('#undo')
+    ok('24 undos reach blank',await h()==w0)
+    for _ in range(24): await pg.click('#redo')
+    ok('24 redos return',await h()==z)
+    # selections
+    await page('Wide page');w0=await h();q=await box();X,Y=q['x'],q['y']
+    await pg.click('#tools [data-i="1"]');await drag((X+100,Y+100),(X+300,Y+160));d1=await h()
+    await tool('srect');await drag((X+80,Y+80),(X+320,Y+190));ok('box select shows its bar',await pg.is_visible('#sbar [data-a=mv]'))
+    await pg.click('#sbar [data-a=cp]');await pg.click('#sbar [data-a=dl]');ok('delete clears the selection',await h()==w0)
+    await pg.click('#undo');ok('undo brings it back',await h()==d1)
+    await pg.click('#sbar [data-a=mv]');await W(80);bb=await pg.locator('#box').bounding_box();await drag((bb['x']+bb['width']/2,bb['y']+bb['height']/2),(bb['x']+bb['width']/2+250,bb['y']+bb['height']/2+120))
+    c=await pg.locator('#box .sc').bounding_box();await drag((c['x']+15,c['y']+15),(c['x']+75,c['y']+50));c=await pg.locator('#box .ro').bounding_box();await drag((c['x']+15,c['y']+15),(c['x']+80,c['y']+40));
+    await pg.click('#sbar [data-a=ok]');d2=await h();ok('move, size and turn',d2 not in (d1,w0));await pg.click('#undo');ok('undo the move',await h()==d1);await pg.click('#redo');ok('redo the move',await h()==d2)
+    await tool('srect','lasso');await drag((X+150,Y+60),(X+800,Y+60),(X+800,Y+500),(X+150,Y+500));ok('lasso selects',await pg.is_visible('#sbar [data-a=ct]'));await pg.click('#sbar [data-a=ct]');ok('cut empties it',await h()==w0)
+    await pg.click('#sbar [data-a=pa]');await W(80);await pg.click('#sbar [data-a=ok]');ok('paste makes a layer',await pg.locator('.la').count()==3 and await h()!=w0)
+    await tool('srect','lasso');await drag((X+400,Y+300),(X+600,Y+300),(X+600,Y+450),(X+400,Y+450));await tool('brush');a=await h();await drag((X+50,Y+40),(X+250,Y+50));ok('brush stays inside the selection (nothing outside)',await h()==a);await drag((X+300,Y+380),(X+800,Y+380));ok('brush paints inside it',await h()!=a);
+    await pg.keyboard.press('Escape')
+    await tool('srect','wand');await pg.mouse.click(X+30,Y+30);ok('magic wand selects',await pg.is_visible('#sbar [data-a=mv]') and await pg.is_visible('#tol'));await pg.keyboard.press('Escape')
+    # text and bubbles
+    await page('Four panels');q=await box();X,Y=q['x'],q['y'];c0=await h();last=c0
+    for i,k in enumerate(['speech','thought','shout','whisper','caption','plain']):
+        await pg.click('#rail [data-t=text]')
+        if await pg.is_hidden('#txp'): await pg.click('#rail [data-t=text]')
+        await pg.fill('#txt',['We are late.','Is it still out there?','RUN!','keep quiet','Meanwhile, across town','KRAKOOM'][i]);await pg.click(f'#tk [data-k={k}]');await pg.click(f"#tf [data-k={'Bangers' if k in('shout','plain') else 'Comic'}]")
+        await pg.locator('#tsz').fill('90' if k=='plain' else '42');await pg.click('#tgo') ;await W(80)
+        bb=await pg.locator('#box').bounding_box();cxx,cy=bb['x']+bb['width']/2,bb['y']+bb['height']/2;await pg.click('#txp [data-x]');tx,ty=[(.3,.12),(.72,.2),(.25,.47),(.75,.42),(.5,.66),(.5,.86)][i];await drag((cxx,cy),(X+q['width']*tx,Y+q['height']*ty));await pg.click('#sbar [data-a=ok]');z=await h();ok('bubble: '+k,z!=last);last=z
+    
+    await pg.click('#rail [data-t=text]')
+    if await pg.is_visible('#txp'): await pg.click('#txp [data-x]')
+    await pg.mouse.click(X+q['width']*.3,Y+q['height']*.12);await W(100);ok('tap a bubble to change it',await pg.input_value('#txt')=='We are late.');await pg.fill('#txt','Too late!');await pg.click('#tgo');await W(80);ok('edited',await h()!=last);await pg.click('#undo');ok('undo the edit',await h()==last)
+    # animation
+    await page('Animation');q=await box();X,Y=q['x'],q['y'];await tool('brush');fh=[]
+    for f in range(4):
+        if f: await pg.click('#fadd')
+        await drag((X+80+f*120,Y+150),(X+180+f*120,Y+250));fh.append(await h())
+    ok('4 frames, all different',await pg.locator('#frs button').count()==4 and len(set(fh))==4);
+    await pg.click('#onion');a=await h();await pg.click('#onion');ok('ghost of the last frame shows',await h()!=a)
+    await pg.click('#frs [data-i="0"]');await pg.click('#fdup');ok('copy a frame',await pg.locator('#frs button').count()==5);await pg.click('#undo');ok('undo the copy',await pg.locator('#frs button').count()==4)
+    await pg.click('#fplay');await W(900);ok('plays',await pg.locator('#frs .on').count()==1);await pg.click('#fplay')
+    async with pg.expect_download() as d: await pg.click('#fgif')
+    await (await d.value).save_as(TMP+'t.gif')
+    from PIL import Image
+    g=Image.open(TMP+'t.gif');fr=[]
+    for i in range(g.n_frames): g.seek(i);fr.append(g.convert('RGB').tobytes())
+    ok('GIF has 4 different frames',g.n_frames==4 and len(set(fr))==4,g.n_frames)
+    await pg.click('#save')
+    async with pg.expect_download() as d: await pg.click('#ss')
+    await (await d.value).save_as(TMP+'t-sheet.png');w=Image.open(TMP+'t-sheet.png').size;ok('sprite sheet',w[0]==4*1280,w)
+    await pg.click('#frs [data-i="2"]');a=await pg.evaluate(PX);await pg.click('#save')
+    async with pg.expect_download() as d: await pg.click('#sj')
+    await (await d.value).save_as(TMP+'t.jam');await W(2600);await page('Wide page');await pg.set_input_files('#fo',TMP+'t.jam');await W(1200);ok('.jam keeps 4 frames and the picture',await pg.locator('#frs button').count()==4 and close(a,await pg.evaluate(PX)))
+    # autosave
+    await pg.evaluate('0');await drag((X+400,Y+80),(X+600,Y+120));await W(3000);a=await pg.evaluate(PX);await go();ok('closed and reopened: drawing is back',close(a,await pg.evaluate(PX)) and await pg.locator('#frs button').count()==4)
+    await pg.click('#new');await W(500);ok('recent drawings listed',await pg.locator('#rc button').count()>=2,await pg.locator('#rc button').count());await pg.click('#dx')
+    # old app: a real save from the live version
+    await pg.evaluate("""new Promise(y=>{const c=document.createElement('canvas');c.width=1280;c.height=800;const x=c.getContext('2d');x.fillStyle='#a33';x.fillRect(100,100,600,400);const k=document.createElement('canvas');k.width=1280;k.height=800;k.getContext('2d').fillRect(0,0,400,800);const r={app:'jamm-pad',v:2,name:'Old robot',w:1280,h:800,fps:6,frames:[{active:0,layers:[{name:'Layer 1',visible:true,opacity:1,data:c.toDataURL(),mask:k.toDataURL()}]},{active:0,layers:[{name:'Layer 1',visible:true,opacity:1,data:c.toDataURL()}]}]};localStorage.setItem('jammpad.projects.v1',JSON.stringify([{...r,thumb:c.toDataURL('image/jpeg')}]));const q=indexedDB.open('jammpad',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{const t=q.result.transaction('kv','readwrite');t.objectStore('kv').put({...r,name:'autosave'},'autosave');t.oncomplete=()=>{q.result.close();y()}}})""")
+    await pg.click('#new');await W(600);ok('old projects and old autosave are found',await pg.locator('#rc button',has_text='old JAMM Pad').count()==2);await pg.locator('#rc button',has_text='Old robot').click();await W(900)
+    px=await pg.evaluate("[200,600].map(x=>[...document.getElementById('c').getContext('2d').getImageData(x,300,1,1).data].slice(0,3).join())");ok('old drawing opens with both frames and its mask',await pg.locator('#frs button').count()==2 and px==['170,51,51','255,255,255'],px)
+    ok('old saves were not touched',await pg.evaluate("JSON.parse(localStorage.getItem('jammpad.projects.v1')).length")==1)
+    # adjust
+    await page('Sample drawing');await pg.click('.la >> text=Color');a=await h();await pg.click('#r_adj');await pg.locator('#ads [data-v=hue]').fill('120');await W(400);z=await h();ok('adjust previews',z!=a);await pg.click('#aok');ok('adjust applies',await h()==z);await pg.click('#undo');ok('undo adjust',await h()==a)
+    await pg.click('#r_adj');
+    if await pg.is_hidden('#adj'): await pg.click('#r_adj')
+    await pg.click('#fh');ok('flip',await h()!=a);await pg.click('#sy [data-n="6"]');await pg.click('#adj [data-x]');await page('Wide page');await tool('brush');a=await h();await drag((q['x']+300,q['y']+100),(q['x']+350,q['y']+160));ok('symmetry paints',await h()!=a);await pg.click('#r_adj');await pg.click('#sy [data-n="1"]');await pg.click('#adj [data-x]')
+    await page('Animation');ok('a new animation shows frame 1',await pg.locator('#frs button').count()==1);await page('Wide page');a0=await h();await tool('brush');await drag((q['x']+300,q['y']+100),(q['x']+350,q['y']+160))
+    # touch: two finger tap undo
+    a=await h();await pg.evaluate("(()=>{const s=document.getElementById('stage'),e=(k,i,x)=>s.dispatchEvent(new PointerEvent(k,{pointerId:i,pointerType:'touch',clientX:x,clientY:300,bubbles:true}));e('pointerdown',1,300);e('pointerdown',2,400);e('pointerup',1,300);e('pointerup',2,400)})()");await W(100);ok('two finger tap undoes',await h()!=a)
+    # outside commands
+    await pg.evaluate("jamm.run([{do:'text',kind:'speech',text:'Hello from outside',at:[600,300]},{do:'brush',use:'Chalk',size:40},{do:'stroke',points:[[100,700,.5],[900,760,.9]]}])");await W(100);ok('outside commands draw and letter',await pg.locator('.la').count()==3)
+    await pg.click('#save');await pg.click('#hs');ok('home screen help opens',await pg.is_visible('#ins'));await pg.click('#ino')
+    # offline
+    if BN!='webkit' and 'http' in URL and os.path.exists(os.path.join(ROOT,'sw.js')):
+        await pg.evaluate("navigator.serviceWorker.ready");await W(1500);await pg.evaluate("caches.open('runsheet-v1').then(c=>c.put('./x',new Response('1')))");await cx.set_offline(True);await go();ok('opens with no internet',True);await cx.set_offline(False);ok("leaves other apps' offline copies alone",await pg.evaluate("caches.has('runsheet-v1')"))
+    await pg.set_viewport_size({'width':820,'height':1180});await page('Animation');await pg.set_viewport_size({'width':390,'height':844});await W(300);ok('no sideways scroll on a phone',await pg.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+    if BN=='chromium':
+        await pg.set_viewport_size({'width':1280,'height':800});await page('Sample drawing');s=await cx.new_cdp_session(pg);await s.send('Emulation.setCPUThrottlingRate',{'rate':6})
+        f=await pg.evaluate("(async()=>{const s=document.getElementById('stage'),r=s.getBoundingClientRect(),o={};for(const[t,v]of[[1,0],[2,2],[4,0],[5,1]]){document.querySelector(`#tools [data-i=\"${t}\"]`).click();document.querySelector(`#vr [data-i=\"${v}\"]`).click();await new Promise(q=>setTimeout(q,300));const e=(k,i)=>s.dispatchEvent(new PointerEvent(k,{pointerId:5,pointerType:'mouse',clientX:r.left+80+i*6,clientY:r.top+200+Math.sin(i/9)*70,bubbles:true}));e('pointerdown',0);const a=performance.now();let n=0;for(;n<90;n++){e('pointermove',n);await new Promise(requestAnimationFrame)}o[document.querySelector('#vr [aria-checked=true]').textContent]=Math.round(n/(performance.now()-a)*1000);e('pointerup',90)}return o})()")
+        print('frames a second, slowed 6x:',f);os.environ.get('SPEED') and ok('fast enough when slowed 6x',min(f.values())>=40,f)
+    ok('no script errors',not er,er[:6]);await b.close()
+asyncio.run(m());print(f'{n-len(bad)}/{n} passed',bad);sys.exit(bool(bad))

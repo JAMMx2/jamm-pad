@@ -1,37 +1,30 @@
-/* JAMM Pad service worker — makes the hosted app work fully offline */
-var CACHE = "jamm-pad-v4";
-var ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+/* JAMM Pad offline copy. This address also serves other apps, so only caches named jamm-pad-* are ever removed. */
+const CACHE = "jamm-pad-v6";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
 
-self.addEventListener("install", function (e) {
-  e.waitUntil(
-    caches.open(CACHE)
-      .then(function (c) { return c.addAll(ASSETS); })
-      .then(function () { return self.skipWaiting(); })
-  );
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
-self.addEventListener("activate", function (e) {
-  e.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; })
-        .map(function (k) { return caches.delete(k); }));
-    }).then(function () { return self.clients.claim(); })
-  );
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys()
+    .then((names) => Promise.all(names.filter((n) => n.startsWith("jamm-pad-") && n !== CACHE).map((n) => caches.delete(n))))
+    .then(() => self.clients.claim()));
 });
 
-/* cache-first, refresh in background */
-self.addEventListener("fetch", function (e) {
-  if (e.request.method !== "GET") return;
-  e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then(function (hit) {
-      var net = fetch(e.request).then(function (res) {
-        if (res && res.ok && e.request.url.indexOf(self.location.origin) === 0) {
-          var clone = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(e.request, clone); });
-        }
-        return res;
-      }).catch(function () { return hit; });
-      return hit || net;
-    })
-  );
+/* The page: newest version when online, saved copy when offline or slow. Everything else: saved copy first. */
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
+  const fresh = () => fetch(e.request).then((res) => {
+    if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy))); }
+    return res;
+  });
+  const saved = () => caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true }));
+  if (e.request.mode === "navigate") {
+    const late = new Promise((_, no) => setTimeout(no, 3500));
+    e.respondWith(Promise.race([fresh(), late]).catch(() => saved().then((hit) => hit || fetch(e.request))));
+  } else {
+    e.respondWith(saved().then((hit) => hit || fresh()));
+  }
 });

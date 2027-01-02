@@ -1,0 +1,104 @@
+/// JAMM Pad brush engine, prototype 2. Strokes build in a mask; the mask becomes paint on a layer.
+/// 24.8 fixed point everywhere, so every device paints the same pixels.
+namespace jamm.engine;
+
+@overflow(wrap)
+@inline
+pub fn hash(x: u32, y: u32, s: u32) -> u32 {
+    let a: u32 = x * 374761393 + y * 668265263 + s * 2246822519
+    let b: u32 = (a ^ (a >> 13)) * 1274126177
+    (b ^ (b >> 16)) & 255
+}
+
+@overflow(wrap)
+@inline
+pub fn cap(v: i32, hi: i32) -> i32 { if v < 0 { 0 } else if v > hi { hi } else { v } }
+
+/// kind 0 builds up, 1 is one flat coat, 2 is spray dots. tex is a 256x256 paper, row 0 doubles as bristles.
+@overflow(wrap)
+pub fn tip(mut mask: [u8], tex: [u8], w: i32, h: i32, cx: i32, cy: i32, ra: i32, rb: i32, co: i32, si: i32, hard: i32, flow: i32, grain: i32, bris: i32, kind: i32, seed: u32) {
+    let rm: i32 = if ra > rb { ra } else { rb }
+    let x0: i32 = cap((cx - rm) / 256 - 1, w)
+    let y0: i32 = cap((cy - rm) / 256 - 1, h)
+    let x1: i32 = cap((cx + rm) / 256 + 2, w)
+    let y1: i32 = cap((cy + rm) / 256 + 2, h)
+    let edge: i32 = 1024 - hard * 1000 / 256
+    let y: i32 = y0
+    while y < y1 {
+        let dy: i32 = y * 256 + 128 - cy
+        let x: i32 = x0
+        while x < x1 {
+            let dx: i32 = x * 256 + 128 - cx
+            let u: i32 = (dx * co + dy * si) / ra
+            let v: i32 = (dy * co - dx * si) / rb
+            let d: i32 = (u * u + v * v) / 64
+            if d < 1024 {
+                let t: i32 = cap((1024 - d) * 256 / edge, 256)
+                let a0: i32 = t * flow / 256
+                let i: u64 = (y * w + x).to_u64()
+                let m: i32 = mask[i].to_i32()
+                let a1: i32 = if grain > 0 {
+                    let g: i32 = tex[((y & 255) * 256 + (x & 255)).to_u64()].to_i32()
+                    let lim: i32 = t * (320 - grain) / 256 + 24
+                    a0 * (256 - grain) / 256 + a0 * grain / 256 * cap((lim - g) * 5, 256) / 256
+                } else { a0 }
+                let a2: i32 = if bris > 0 {
+                    let b: i32 = tex[((u + 256) * 3 / 16 & 255).to_u64()].to_i32()
+                    a1 * (256 - bris) / 256 + a1 * bris / 256 * cap((b - 118) * 4, 256) / 256
+                } else { a1 }
+                let a: i32 = if kind == 2 {
+                    if hash(x.to_u32(), y.to_u32(), seed).to_i32() * 4 < a2 { 215 } else { 0 }
+                } else { a2 }
+                let n: i32 = if kind == 1 { if a > m { a } else { m } } else { m + ((255 - m) * a + 128) / 256 }
+                mask[i] = cap(n, 255).to_u8()
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// Turn the mask into colored paint, kept inside the selection
+@overflow(wrap)
+pub fn ink(mask: [u8], sel: [u8], mut out: [u8], w: u32, x0: u32, y0: u32, x1: u32, y1: u32, rgb: u32) {
+    let r: u8 = ((rgb >> 16) & 255).to_u8()
+    let g: u8 = ((rgb >> 8) & 255).to_u8()
+    let b: u8 = (rgb & 255).to_u8()
+    let y: u32 = y0
+    while y < y1 {
+        let x: u32 = x0
+        while x < x1 {
+            let p: u64 = (y * w + x).to_u64()
+            let i: u64 = p * 4
+            out[i] = r
+            out[i + 1] = g
+            out[i + 2] = b
+            out[i + 3] = (mask[p].to_u32() * sel[p].to_u32() / 255).to_u8()
+            x += 1
+        }
+        y += 1
+    }
+}
+
+@export("je_tip")
+pub fn je_tip(mut mask: [u8], tex: [u8], w: i32, h: i32, cx: i32, cy: i32, ra: i32, rb: i32, co: i32, si: i32, hard: i32, flow: i32, grain: i32, bris: i32, kind: i32, seed: u32) {
+    tip(mut mask, tex, w, h, cx, cy, ra, rb, co, si, hard, flow, grain, bris, kind, seed)
+}
+
+@export("je_ink")
+pub fn je_ink(mask: [u8], sel: [u8], mut out: [u8], w: u32, x0: u32, y0: u32, x1: u32, y1: u32, rgb: u32) {
+    ink(mask, sel, mut out, w, x0, y0, x1, y1, rgb)
+}
+
+@export("je_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 77 {
+        let m: [u8; 1] = [0u8]
+        let s: [u8; 1] = [255u8]
+        let o: [u8; 4] = [0u8, 0u8, 0u8, 0u8]
+        je_tip(mut m, s, 1, 1, 128, 128, 256, 256, 256, 0, 255, 256, 0, 0, 0, 1u32)
+        je_ink(m, s, mut o, 1u32, 0u32, 0u32, 1u32, 1u32, 0xff0000u32)
+        return o[0].to_u32()
+    }
+    flag
+}
